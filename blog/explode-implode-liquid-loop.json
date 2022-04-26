@@ -1,0 +1,160 @@
+{
+  "schema_version": 4,
+  "name": "Explode / Implode / Liquid Loop",
+  "description": null,
+  "guid": "f73adb5136393a3655f72b0f46d0bb1d",
+  "exported_at": "2022-04-26T14:13:33Z",
+  "agents": [
+    {
+      "type": "Agents::WebhookAgent",
+      "name": "Webhook Action",
+      "disabled": false,
+      "guid": "4fc0b6e73b6d4cad6b67e245d9b88193",
+      "options": {
+        "path": "58286c19114e1093290a78ae743fe286",
+        "secret": "54c8e5c0e0b5408ed16867fd3ea9f35f",
+        "verbs": "get,post"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Extract IP Addresses",
+      "disabled": false,
+      "guid": "ae5ea00623d63115a07bbc7b06054e1b",
+      "options": {
+        "mode": "extract",
+        "matchers": [
+          {
+            "path": "{{webhook_action.body.ip_addresses}}",
+            "regexp": "\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b",
+            "to": "ips"
+          }
+        ]
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Explode IPs",
+      "disabled": false,
+      "guid": "faecfda09bbd81c149973a7efb5cd911",
+      "options": {
+        "mode": "explode",
+        "path": "{{extract_ip_addresses.ips}}",
+        "to": "ip"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Search IP in VT",
+      "disabled": false,
+      "guid": "f68f8a7a8b6fbb069bf2ed15c84a2a1c",
+      "options": {
+        "url": "https://www.virustotal.com/api/v3/ip_addresses/{{explode_ips.ip}}",
+        "method": "get",
+        "payload": {},
+        "headers": {
+          "x-apikey": "{{.CREDENTIAL.virustotal}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Implode",
+      "disabled": false,
+      "guid": "f7dce5b431122fcda9f387aba581200e",
+      "options": {
+        "mode": "implode",
+        "guid_path": "{{explode_ips.guid}}",
+        "size_path": "{{explode_ips.size}}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EmailAgent",
+      "name": "Email Action",
+      "disabled": false,
+      "guid": "9fd327d2ce64d23ef06ba1c6c7708719",
+      "options": {
+        "recipients": [
+          "{{webhook_action.body.email}}"
+        ],
+        "subject": "Analyzed IPs",
+        "body": "{%for item in implode%}IP Address: {{item.explode_ips.ip}}<br>VirusTotal Score: {{item.search_ip_in_vt.body.data.attributes.last_analysis_stats.malicious}}<br><br>{%endfor%}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    }
+  ],
+  "diagram_notes": [],
+  "links": [
+    {
+      "source": 0,
+      "receiver": 1
+    },
+    {
+      "source": 1,
+      "receiver": 2
+    },
+    {
+      "source": 2,
+      "receiver": 3
+    },
+    {
+      "source": 3,
+      "receiver": 4
+    },
+    {
+      "source": 4,
+      "receiver": 5
+    }
+  ],
+  "diagram_layout": "{\"4fc0b6e73b6d4cad6b67e245d9b88193\":[300,75],\"ae5ea00623d63115a07bbc7b06054e1b\":[300,165],\"faecfda09bbd81c149973a7efb5cd911\":[300,255],\"f68f8a7a8b6fbb069bf2ed15c84a2a1c\":[300,345],\"f7dce5b431122fcda9f387aba581200e\":[300,435],\"9fd327d2ce64d23ef06ba1c6c7708719\":[300,525]}",
+  "send_to_story_enabled": false,
+  "entry_agent_guid": null,
+  "exit_agent_guids": [],
+  "exit_agent_guid": null,
+  "send_to_stories": [],
+  "form": {
+    "name": "Analyze IPs",
+    "description": "",
+    "fields": [
+      {
+        "name": "Email",
+        "description": "",
+        "required": false,
+        "type": "SHORT_TEXT",
+        "multi_select": false,
+        "options": [
+          "Option 1",
+          "Option 2"
+        ],
+        "ranking": 0,
+        "max_characters": null
+      },
+      {
+        "name": "IP Addresses",
+        "description": "",
+        "required": false,
+        "type": "SHORT_TEXT",
+        "multi_select": false,
+        "options": [
+          "Option 1",
+          "Option 2"
+        ],
+        "ranking": 1073741824,
+        "max_characters": null
+      }
+    ],
+    "visibility": "tenant",
+    "agent_guid": "4fc0b6e73b6d4cad6b67e245d9b88193",
+    "success_message": "Thank you for your submission"
+  }
+}

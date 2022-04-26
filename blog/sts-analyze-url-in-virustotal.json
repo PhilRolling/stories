@@ -1,0 +1,543 @@
+{
+  "schema_version": 4,
+  "name": "StS Analyze URL in Virustotal",
+  "description": null,
+  "guid": "e418f500998e33342ab4d1c937501f1d",
+  "exported_at": "2022-04-26T14:14:05Z",
+  "agents": [
+    {
+      "type": "Agents::WebhookAgent",
+      "name": "Receive URL",
+      "disabled": false,
+      "guid": "24f8b648f2c3e90584c683d5515de3f3",
+      "options": {
+        "secret": "b663dd6b2fc71231053c1edc700931a2",
+        "verbs": "get,post",
+        "path": "63889a87760ac2fe4c2e430c83bd4eb1"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Check if Domain is Known Good",
+      "disabled": false,
+      "guid": "70ce780052a691cd31bc4def772482ff",
+      "options": {
+        "rules": [
+          {
+            "type": "in",
+            "value": "{{.extract_domain_from_url.domain.first.first}}",
+            "path": "{{.RESOURCE.known_good_domains | as_object}}"
+          }
+        ],
+        "emit_no_match": "true"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Extract Domain from URL",
+      "disabled": false,
+      "guid": "8d16eb918aa38cc7389f9edb053cb6ff",
+      "options": {
+        "mode": "extract",
+        "matchers": [
+          {
+            "path": "{{.receive_url.body.url}}",
+            "regexp": "^(?:https?:\\/\\/)?(?:[^@\\n]+@)?(?:www\\.)?([^:\\/\\n?]+)",
+            "to": "domain"
+          }
+        ]
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Domain Known Good",
+      "disabled": false,
+      "guid": "c1d8fa47573c3ddee849a8d86f260c0a",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "true",
+            "path": "{{.check_if_domain_is_known_good.rule_matched}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Domain Not Known Good",
+      "disabled": false,
+      "guid": "7b7103e38699d1156a55181649b57981",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "false",
+            "path": "{{.check_if_domain_is_known_good.rule_matched}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Known Good Results",
+      "disabled": false,
+      "guid": "674247a545c6baaf383d099d032de51a",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "url": "{{.receive_url.body.url}}",
+          "malicious": "KnownGood",
+          "analysis_link": "N/A",
+          "analysis_date": "N/A",
+          "scan_engine": "VirusTotal"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Scan Results",
+      "disabled": false,
+      "guid": "b3a7d1441e0e113ff80b39894019cba2",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "url": "{{.receive_url.body.url}}",
+          "malicious": "{% if .search_for_url_in_virustotal.body.data.attributes.last_analysis_stats.malicious >= 1 or .search_for_url_in_virustotal.body.data.attributes.last_analysis_stats.suspicious >= 1 %}true{% else %}false{% endif %}",
+          "analysis_link": "https://www.virustotal.com/gui/url/{{.search_for_url_in_virustotal.body.data.id}}/detection",
+          "analysis_date": "{{.search_for_url_in_virustotal.body.data.attributes.last_analysis_date | date: '%Y-%m-%d %H:%M:%S'}}",
+          "scan_engine": "VirusTotal"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Search for URL in VirusTotal",
+      "disabled": false,
+      "guid": "8a88252f056a7c3528dc55dc31a791d1",
+      "options": {
+        "url": "https://www.virustotal.com/api/v3/urls/{{.receive_url.body.url | base64_encode | replace: '='}}",
+        "content_type": "json",
+        "method": "get",
+        "headers": {
+          "x-apikey": "{{ .CREDENTIAL.virustotal }}"
+        },
+        "retry_on_status": [
+          "429"
+        ],
+        "log_error_on_status": [
+          "401-403",
+          "405-429",
+          "500-504"
+        ],
+        "manual_time": "30"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Run Story",
+      "disabled": false,
+      "guid": "5058f0fb37a51496660288b71de5a2b7",
+      "options": {
+        "story": "{{ .STORY.sts_analyze_url_in_virustotal }}",
+        "payload": {
+          "url": "https://twitter.com/redirect/redirect.php",
+          "submit_if_not_found": "true"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Not Found and Submit",
+      "disabled": false,
+      "guid": "e6a3bca5a9682a28e123e62456cc5e3d",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "NotFoundError",
+            "path": "{{.search_for_url_in_virustotal.body.error.code}}"
+          },
+          {
+            "type": "field==value",
+            "value": "true",
+            "path": "{{.receive_url.body.submit_if_not_found}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Submit URL to Virustotal",
+      "disabled": false,
+      "guid": "d7a27b7698bd3b8afcf48ea3179d1dfa",
+      "options": {
+        "url": "https://www.virustotal.com/api/v3/urls",
+        "content_type": "form",
+        "method": "post",
+        "payload": {
+          "url": "{{.receive_url.body.url}}"
+        },
+        "headers": {
+          "x-apikey": "{{.CREDENTIAL.virustotal}}"
+        },
+        "retry_on_status": [
+          "429"
+        ],
+        "log_error_on_status": [
+          "401-403",
+          "405-429",
+          "500-504"
+        ],
+        "manual_time": "30"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Scan Queued or API Limit",
+      "disabled": false,
+      "guid": "a5b2f7316ce629582712e7e9d280a0e9",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "queued",
+            "path": "{{.check_scan_results.body.data.attributes.status}}"
+          },
+          {
+            "type": "field==value",
+            "value": "429",
+            "path": "{{.check_scan_results.status}}"
+          }
+        ],
+        "must_match": "1"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Delay Event",
+      "disabled": false,
+      "guid": "1a7c39c15d1a601d33ea716c5b85a02b",
+      "options": {
+        "mode": "delay",
+        "seconds": 15,
+        "expected_update_period_in_days": "2"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Check Scan Results",
+      "disabled": false,
+      "guid": "c8779f51d719feba25442cd9abb72135",
+      "options": {
+        "url": "https://www.virustotal.com/api/v3/analyses/{{.submit_url_to_virustotal.body.data.id}}",
+        "content_type": "json",
+        "method": "get",
+        "payload": {},
+        "headers": {
+          "x-apikey": "{{.CREDENTIAL.virustotal}}"
+        },
+        "retry_on_status": [
+          "429"
+        ],
+        "log_error_on_status": [
+          "401-403",
+          "405-429",
+          "500-504"
+        ],
+        "manual_time": "90"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Scan Finished",
+      "disabled": false,
+      "guid": "3b9e8105764cbf75012b858a4ad8bc15",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "completed",
+            "path": "{{.check_scan_results.body.data.attributes.status}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Found",
+      "disabled": false,
+      "guid": "04cdf1203c0d6fa20021ae2047463c33",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "200",
+            "path": "{{.search_for_url_in_virustotal.status}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Not Found and No Submit",
+      "disabled": false,
+      "guid": "af4179ebf000e99ee2a4dfece985ab4f",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "NotFoundError",
+            "path": "{{.search_for_url_in_virustotal.body.error.code}}"
+          },
+          {
+            "type": "field!=value",
+            "value": "true",
+            "path": "{{.receive_url.body.submit_if_not_found}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Scan Results",
+      "disabled": false,
+      "guid": "c56f6407b3ff33838cbd95ca9dbbf4db",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "url": "{{.receive_url.body.url}}",
+          "malicious": "Unknown - URL not found in VT, and not submitted",
+          "analysis_link": "N/A",
+          "analysis_date": "N/A",
+          "scan_engine": "VirusTotal"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Scan Results",
+      "disabled": false,
+      "guid": "4545f98f8fa64c6e6bf9675ea4f80403",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "url": "{{.receive_url.body.url}}",
+          "malicious": "{% if .check_scan_results.body.data.attributes.stats.malicious >= 1 or .check_scan_results.body.data.attributes.stats.suspicious >= 1 %}true{% else %}false{% endif %}",
+          "analysis_link": "https://www.virustotal.com/gui/url/{{.receive_url.body.url | sha256 }}/detection",
+          "analysis_date": "{{.check_scan_results.body.data.attributes.date | date: '%Y-%m-%d %H:%M:%S'}}",
+          "scan_engine": "VirusTotal"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Error Submitting to VT",
+      "disabled": false,
+      "guid": "b70e65292c2d14ec2d1765f480d664b9",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "400",
+            "path": "{{.submit_url_to_virustotal.status}}"
+          },
+          {
+            "type": "field==value",
+            "value": "400",
+            "path": "{{.search_for_url_in_virustotal.status}}"
+          }
+        ],
+        "must_match": "1"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Error Results",
+      "disabled": false,
+      "guid": "4254bc7105f89264124fdee4983a870e",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "url": "{{.receive_url.body.url}}",
+          "malicious": "Error - Problem submitting URL",
+          "analysis_link": "N/A",
+          "analysis_date": "N/A",
+          "scan_engine": "VirusTotal"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    }
+  ],
+  "diagram_notes": [
+    {
+      "content": "# Domain is Known Good\n\nIf the domain is known good, then all analysis will be bypassed.\nResults indicating this will be returned.",
+      "position": [
+        1125.0,
+        600.0
+      ],
+      "guid": "fd31590a47920e72e5ab2ebf9e3ecebf"
+    },
+    {
+      "content": "# Known Good Domains\n\nThere are some domains that that will not need to be submitted. These will be the company domain, such as 'tines.io', or other known good domains that frequently seen.\n\nThese domains can be stored in a Resource called 'known_good_email_domains'. This story will extract the domain from an email address, check if it is found in that Resource. If it is found, no check will be performed on that domain.\n",
+      "position": [
+        960.0,
+        195.0
+      ],
+      "guid": "5707c1f90830168440c3e1a80f5dc981"
+    },
+    {
+      "content": "# URL Not Found\n\nIf the user has indicated that they do not want the url to be submitted to VirusTotal either by explicitly setting 'submit_if_not_found' to 'false, or by leaving out that field entirely, then we will bypass any further analysis.\n\nThe Build Analysis Results Action will contain some information indicating that the url was not found, and it was not submitted.",
+      "position": [
+        -480.0,
+        630.0
+      ],
+      "guid": "e50634bf24b9d25d457e3bf5b5b8d452"
+    },
+    {
+      "content": "# URL Not Found\n\nIf the url has not been previously seen in VirusTotal then we can submit it, wait for the scan to complete, and then Build Results and return the analysis to the parent Story.\n\nIf this scan results in an error, then some information reflecting this will be returned.\n\nThis will only occur if the field 'submit_if_not_found' is explicitly set to 'true' in the parent Send to Story Action.",
+      "position": [
+        135.0,
+        360.0
+      ],
+      "guid": "cda6f41b857fca1fd11a26988ce8d1c8"
+    }
+  ],
+  "links": [
+    {
+      "source": 0,
+      "receiver": 2
+    },
+    {
+      "source": 1,
+      "receiver": 4
+    },
+    {
+      "source": 1,
+      "receiver": 3
+    },
+    {
+      "source": 2,
+      "receiver": 1
+    },
+    {
+      "source": 3,
+      "receiver": 5
+    },
+    {
+      "source": 4,
+      "receiver": 7
+    },
+    {
+      "source": 7,
+      "receiver": 16
+    },
+    {
+      "source": 7,
+      "receiver": 15
+    },
+    {
+      "source": 7,
+      "receiver": 9
+    },
+    {
+      "source": 9,
+      "receiver": 10
+    },
+    {
+      "source": 10,
+      "receiver": 13
+    },
+    {
+      "source": 11,
+      "receiver": 12
+    },
+    {
+      "source": 12,
+      "receiver": 13
+    },
+    {
+      "source": 13,
+      "receiver": 19
+    },
+    {
+      "source": 13,
+      "receiver": 14
+    },
+    {
+      "source": 13,
+      "receiver": 11
+    },
+    {
+      "source": 14,
+      "receiver": 18
+    },
+    {
+      "source": 15,
+      "receiver": 19
+    },
+    {
+      "source": 15,
+      "receiver": 6
+    },
+    {
+      "source": 16,
+      "receiver": 17
+    },
+    {
+      "source": 19,
+      "receiver": 20
+    }
+  ],
+  "diagram_layout": "{\"24f8b648f2c3e90584c683d5515de3f3\":[705,210],\"70ce780052a691cd31bc4def772482ff\":[705,375],\"8d16eb918aa38cc7389f9edb053cb6ff\":[705,285],\"c1d8fa47573c3ddee849a8d86f260c0a\":[1050,465],\"7b7103e38699d1156a55181649b57981\":[705,465],\"674247a545c6baaf383d099d032de51a\":[1050,1035],\"b3a7d1441e0e113ff80b39894019cba2\":[705,1035],\"8a88252f056a7c3528dc55dc31a791d1\":[705,540],\"5058f0fb37a51496660288b71de5a2b7\":[480,210],\"e6a3bca5a9682a28e123e62456cc5e3d\":[270,630],\"d7a27b7698bd3b8afcf48ea3179d1dfa\":[270,705],\"a5b2f7316ce629582712e7e9d280a0e9\":[270,855],\"1a7c39c15d1a601d33ea716c5b85a02b\":[270,945],\"c8779f51d719feba25442cd9abb72135\":[270,780],\"3b9e8105764cbf75012b858a4ad8bc15\":[45,855],\"04cdf1203c0d6fa20021ae2047463c33\":[705,630],\"af4179ebf000e99ee2a4dfece985ab4f\":[-165,630],\"c56f6407b3ff33838cbd95ca9dbbf4db\":[-165,1035],\"4545f98f8fa64c6e6bf9675ea4f80403\":[45,1035],\"b70e65292c2d14ec2d1765f480d664b9\":[495,855],\"4254bc7105f89264124fdee4983a870e\":[495,1035]}",
+  "send_to_story_enabled": true,
+  "entry_agent_guid": "24f8b648f2c3e90584c683d5515de3f3",
+  "exit_agent_guids": [
+    "674247a545c6baaf383d099d032de51a",
+    "b3a7d1441e0e113ff80b39894019cba2",
+    "c56f6407b3ff33838cbd95ca9dbbf4db",
+    "4545f98f8fa64c6e6bf9675ea4f80403",
+    "4254bc7105f89264124fdee4983a870e"
+  ],
+  "exit_agent_guid": "674247a545c6baaf383d099d032de51a",
+  "send_to_stories": [],
+  "form": {
+    "name": "New story for martin@tines.io Form",
+    "description": "",
+    "fields": [],
+    "visibility": "tenant",
+    "agent_guid": null,
+    "success_message": "Thank you for your submission"
+  }
+}

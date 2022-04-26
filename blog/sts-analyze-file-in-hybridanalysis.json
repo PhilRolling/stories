@@ -1,0 +1,738 @@
+{
+  "schema_version": 4,
+  "name": "StS Analyze File in HybridAnalysis",
+  "description": null,
+  "guid": "8d2c1971ce0198238369e655601195fc",
+  "exported_at": "2022-04-26T14:14:02Z",
+  "agents": [
+    {
+      "type": "Agents::WebhookAgent",
+      "name": "Receive File",
+      "disabled": false,
+      "guid": "0b777ff4a74530fcccc42081549106c3",
+      "options": {
+        "secret": "d827be97a2736b53cb5732e639cfaae3",
+        "verbs": "get,post",
+        "path": "c2e2d73a7d9831197d958af218a76de8"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Analysis Results",
+      "disabled": false,
+      "guid": "683fc308255012f96793b2f257054027",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "new": "false",
+          "analysis_date": "{{.search_for_hash_in_hybrid_analysis.body.last.analysis_start_time }}",
+          "malicious": "{% if .search_for_hash_in_hybrid_analysis.body.last.verdict == 'malicious' or .search_for_hash_in_hybrid_analysis.body.last.verdict == 'suspicious' %}true{% else %}false{% endif %}",
+          "engine": "HybridAnalysis",
+          "file_name": "{{.format_file.body.filename }}",
+          "analysis_link": "https://www.hybrid-analysis.com/sample/{{.search_for_hash_in_hybrid_analysis.body.last.sha256 }}",
+          "tags": "{{.search_for_hash_in_hybrid_analysis.body.last.tags | as_object }}",
+          "hash": "{{.search_for_hash_in_hybrid_analysis.body.last.sha256 }}"
+        },
+        "manual_time": "30"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Search for Hash in Hybrid Analysis",
+      "disabled": false,
+      "guid": "16b4c71380fb160b8ca1106ac0db2ca6",
+      "options": {
+        "url": "https://www.hybrid-analysis.com/api/v2/search/hash",
+        "content_type": "form",
+        "method": "post",
+        "payload": {
+          "hash": "{{.format_file.body.hash}}"
+        },
+        "headers": {
+          "api-key": "{{.CREDENTIAL.hybridanalysisapi }}",
+          "user-agent": "Falcon Sandbox"
+        },
+        "log_error_on_status": [],
+        "retry_on_status": [
+          "429"
+        ],
+        "manual_time": "90"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "File Found",
+      "disabled": false,
+      "guid": "57a5f6f10e1a25be29fb13b8380257de",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "200",
+            "path": "{{.search_for_hash_in_hybrid_analysis.status }}"
+          },
+          {
+            "type": "field>=value",
+            "value": "1",
+            "path": "{{.search_for_hash_in_hybrid_analysis.body.size }}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "File Not Found and Submit",
+      "disabled": false,
+      "guid": "ac43753967034089287d35dd046071f1",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "true",
+            "path": "{{.format_file.body.submit_if_not_found }}"
+          },
+          {
+            "type": "field==value",
+            "value": "0",
+            "path": "{{search_for_hash_in_hybrid_analysis.body.size}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "File Not Found and No Submit",
+      "disabled": false,
+      "guid": "657e87ddd984e0697a87c137726f2d37",
+      "options": {
+        "rules": [
+          {
+            "type": "field!=value",
+            "value": "true",
+            "path": "{{.format_file.body.submit_if_not_found }}"
+          },
+          {
+            "type": "field==value",
+            "value": "0",
+            "path": "{{.search_for_hash_in_hybrid_analysis.body.size }}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Send to Story Action",
+      "disabled": false,
+      "guid": "bd8e7a103b70e6c6458c38b847492053",
+      "options": {
+        "story": "{{ .STORY.sts_analyze_file_in_hybridanalysis }}",
+        "payload": {
+          "hash": "A9A00E87CC0AA81D59C1178FF47187D1C35105A955F4A195A024507C8FD95DE9",
+          "filename": "Test-File.docx",
+          "contents": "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",
+          "submit_if_not_found": "false"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Analysis Results",
+      "disabled": false,
+      "guid": "39e01d146754f084edba39338254fe26",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "new": "true",
+          "analysis_date": "N/A",
+          "malicious": "Unknown - File not found, and not submitted",
+          "engine": "HybridAnalysis",
+          "file_name": "{{.format_file.body.filename}}",
+          "analysis_link": "",
+          "tags": "N/A",
+          "hash": "{{.format_file.body.hash}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Upload File to Hybrid Analysis",
+      "disabled": false,
+      "guid": "dafc8986cab084c467604e34a634c74d",
+      "options": {
+        "url": "https://www.hybrid-analysis.com/api/v2/submit/file",
+        "content_type": "data",
+        "method": "post",
+        "payload": {
+          "file": {
+            "contents": "{{.format_file.body.contents | base64_decode}}",
+            "filename": "{{.format_file.body.filename}}"
+          },
+          "environment_id": "100",
+          "allow_community_access": "false"
+        },
+        "headers": {
+          "api-key": "{{.CREDENTIAL.hybridanalysisapi }}"
+        },
+        "log_error_on_status": [],
+        "retry_on_status": [
+          "429"
+        ],
+        "manual_time": "60"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Check Scan Status",
+      "disabled": false,
+      "guid": "df2c16713d2137333d422947759c437c",
+      "options": {
+        "url": "https://www.hybrid-analysis.com/api/v2/report/{{.upload_file_to_hybrid_analysis.body.job_id}}/state",
+        "method": "get",
+        "headers": {
+          "api-key": "{{.CREDENTIAL.hybridanalysisapi }}"
+        },
+        "log_error_on_status": [],
+        "retry_on_status": [
+          "429"
+        ],
+        "manual_time": "120"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Error",
+      "disabled": false,
+      "guid": "de831352cecec7f116d87d3bf84b55c1",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "Error",
+            "path": "{{.check_scan_status.body.state}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Complete",
+      "disabled": false,
+      "guid": "7bbe2f752bb98f7609bc2627442b4692",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "success",
+            "path": "{{.check_scan_status.body.state}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if IN Queue",
+      "disabled": false,
+      "guid": "5fe54f1da728b2083dc798a902db1d88",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "in_queue|in_progress",
+            "path": "{{.check_scan_status.body.state}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Increment Counter",
+      "disabled": false,
+      "guid": "5d85338b20013f0ee8ab6fbba4dde9c0",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "counter": "{{.increment_counter.counter | plus: 1}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Counter Less Than 20",
+      "disabled": false,
+      "guid": "93b8b3c7bc7ac7ec11ce4fbd4cd1de87",
+      "options": {
+        "rules": [
+          {
+            "type": "field<value",
+            "value": "40",
+            "path": "{{.increment_counter.counter}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Delay Event",
+      "disabled": false,
+      "guid": "47154e8a4b487e3de5f282b85eb8a0a9",
+      "options": {
+        "mode": "delay",
+        "seconds": "60"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Counter More Than 20",
+      "disabled": false,
+      "guid": "1dffc7e005bf19cebe98ccb11d98b3f9",
+      "options": {
+        "rules": [
+          {
+            "type": "field>=value",
+            "value": "40",
+            "path": "{{.increment_counter.counter}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Error Results",
+      "disabled": false,
+      "guid": "631bea25ad67e8f9d023226216f3c48e",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "new": "true",
+          "analysis_date": "N/A",
+          "malicious": "Error submitting file for analysis",
+          "engine": "HybridAnalysis",
+          "file_name": "{{.format_file.body.filename}}",
+          "analysis_link": "",
+          "tags": "N/A",
+          "hash": "{{.format_file.body.hash}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Analysis Results",
+      "disabled": false,
+      "guid": "b27c41d8f4c4f7ba7fa2959709c674a0",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "new": "true",
+          "analysis_date": "{{.retrieve_scan_result.body.analysis_start_time}}",
+          "malicious": "{% if .retrieve_scan_result.body.verdict == 'malicious' or .retrieve_scan_result.body.verdict == 'suspicious' %}true{% else %}false{% endif %}",
+          "engine": "HybridAnalysis",
+          "file_name": "{{.format_file.body.filename }}",
+          "analysis_link": "https://www.hybrid-analysis.com/sample/{{.retrieve_scan_result.body.sha256 }}",
+          "tags": "{{.retrieve_scan_result.body.tags | as_object }}",
+          "hash": "{{.retrieve_scan_result.body.sha256 }}"
+        },
+        "manual_time": "30"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Retrieve Scan Result",
+      "disabled": false,
+      "guid": "8c53c393f1723bf89cf16b116e1d20a8",
+      "options": {
+        "url": "https://www.hybrid-analysis.com/api/v2/report/{{.upload_file_to_hybrid_analysis.body.job_id}}/summary",
+        "method": "get",
+        "headers": {
+          "api-key": "{{.CREDENTIAL.hybridanalysisapi }}"
+        },
+        "log_error_on_status": [],
+        "retry_on_status": [
+          "429"
+        ],
+        "manual_time": "180"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Format File",
+      "disabled": false,
+      "guid": "9f6226a055f098d8c9ca7d52c930c5c8",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "body": {
+            "hash": "{{receive_file.body.hash}}{{receive_file.body.upload_file.contents | base64_decode | sha256 }}",
+            "filename": "{{receive_file.body.filename | default: receive_file.body.upload_file.name}}",
+            "contents": "{{receive_file.body.contents | default: receive_file.body.upload_file.contents}}",
+            "submit_if_not_found": "{{receive_file.body.submit_if_not_found}}",
+            "submitter": "{{receive_file.headers.email | default: 'n/a'}}"
+          }
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Form Submitted",
+      "disabled": false,
+      "guid": "6c2739e9ec13521f9cc375bdf0a7d8e6",
+      "options": {
+        "rules": [
+          {
+            "type": "!regex",
+            "value": "n/a",
+            "path": "{{format_file.body.submitter}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EmailAgent",
+      "name": "Results Summary Email",
+      "disabled": false,
+      "guid": "3919d56f146f4d0cff57d00ec9e5653f",
+      "options": {
+        "recipients": [
+          "{{format_file.body.submitter}}"
+        ],
+        "subject": "Analysis Results for File: {{format_file.body.filename}}",
+        "body": "Tines has completed the analysis for <b>{{format_file.body.filename}}</b><br><br>\n\n<h3>Results</h3><br>\nThis file was not found in Hybrid Analysis, and was not submitted for further analysis.<br>\nTo submit the file for scanning, resubmit the file with \"Submit If Not Found\" set to \"true\".<br>\nClick <a href=\"{{receive_file.headers.referer}}\">Here</a> to submit another file for analysis.<br><br>\n\n<h3>File Details</h3><br>\n<b>Filename:</b> {{format_file.body.filename}}<br>\n<b>File Hash:</b> {{format_file.body.hash}}<br>\n<b>Submitted at:</b> {{receive_file.headers.date}}\n"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Form Submitted",
+      "disabled": false,
+      "guid": "797da1115a28da468612fa8a51657aa2",
+      "options": {
+        "rules": [
+          {
+            "type": "!regex",
+            "value": "n/a",
+            "path": "{{format_file.body.submitter}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EmailAgent",
+      "name": "Results Summary Email",
+      "disabled": false,
+      "guid": "8de7bb4399c10efb35cbd019844d23de",
+      "options": {
+        "recipients": [
+          "{{format_file.body.submitter}}"
+        ],
+        "subject": "Analysis Results for File: {{format_file.body.filename}}",
+        "body": "Tines has completed the analysis for <b>{{format_file.body.filename}}</b><br><br>\n\n<h3>Results</h3><br>\nThere was an error submitting this file to Hybrid Analysis, or retrieving results. Check that the correct file was submitted, or review the <a href=\"{%story_run_link%}\">Tines Story Run<a> for additional context.<br>\n\n\n<h3>File Details</h3><br>\n<b>Filename:</b> {{format_file.body.filename}}<br>\n<b>File Hash:</b> {{format_file.body.hash}}<br>\n<b>Submitted at:</b> {{receive_file.headers.date}}<br><br>\n\nClick <a href=\"{{receive_file.headers.referer}}\">Here</a> to submit another file for analysis.<br><br>\n\n"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Form Submitted",
+      "disabled": false,
+      "guid": "afe4b3e5a9afbacd5eeaaec9128b1f2a",
+      "options": {
+        "rules": [
+          {
+            "type": "!regex",
+            "value": "n/a",
+            "path": "{{format_file.body.submitter}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EmailAgent",
+      "name": "Results Summary Email",
+      "disabled": false,
+      "guid": "e1586d7b500af97ee09dc1bfebb80354",
+      "options": {
+        "recipients": [
+          "{{format_file.body.submitter}}"
+        ],
+        "subject": "Analysis Results for File: {{format_file.body.filename}}",
+        "body": "Tines has completed the analysis for <b>{{format_file.body.filename}}</b><br><br>\n\n<h3>Results</h3><br>\nThe file was not previously found in Hybrid Analysis, and was submitted.<br>\n<b>Malicious?:</b> {{build_analysis_results.malicious}}<br>\n<b>Analysis Date:</b> {{build_analysis_results.analysis_date}}<br>\n<b>Analysis Link:</b> <a href=\"{{build_analysis_results.analysis_link}}\">Full Report</a><br><br>\n\n\n\n<h3>File Details</h3><br>\n<b>Filename:</b> {{format_file.body.filename}}<br>\n<b>File Hash:</b> {{format_file.body.hash}}<br>\n<b>Submitted at:</b> {{receive_file.headers.date}}<br><br>\n\nClick <a href=\"{{receive_file.headers.referer}}\">Here</a> to submit another file for analysis.<br><br>\n\n"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Form Submitted",
+      "disabled": false,
+      "guid": "79906cfbda477e0f953df5703a351d3e",
+      "options": {
+        "rules": [
+          {
+            "type": "!regex",
+            "value": "n/a",
+            "path": "{{format_file.body.submitter}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EmailAgent",
+      "name": "Results Summary Email",
+      "disabled": false,
+      "guid": "445c9b01dca3e40be25168c317ee5e77",
+      "options": {
+        "recipients": [
+          "{{format_file.body.submitter}}"
+        ],
+        "subject": "Analysis Results for File: {{format_file.body.filename}}",
+        "body": "Tines has completed the analysis for <b>{{format_file.body.filename}}</b><br><br>\n\n<h3>Results</h3><br>\nThe file has been seen in Hybrid Analysis before.<br>\n<b>Malicious?:</b> {{build_analysis_results.malicious}}<br>\n<b>Analysis Date:</b> {{build_analysis_results.analysis_date}}<br>\n<b>Analysis Link:</b> <a href=\"{{build_analysis_results.analysis_link}}\">Full Report</a><br><br>\n\n<h3>File Details</h3><br>\n<b>Filename:</b> {{format_file.body.filename}}<br>\n<b>File Hash:</b> {{format_file.body.hash}}<br>\n<b>Submitted at:</b> {{receive_file.headers.date}}<br><br>\n\nClick <a href=\"{{receive_file.headers.referer}}\">Here</a> to submit another file for analysis.<br><br>\n\n"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    }
+  ],
+  "diagram_notes": [
+    {
+      "content": "# Checking the Hash\n\nFirst we can search for the hash in HybridAnalysis and see if it is has been scanned before.",
+      "position": [
+        855.0,
+        135.0
+      ],
+      "guid": "8bf6d6c9cccd64598b5623bbeb82a26c"
+    },
+    {
+      "content": "# File Not Found\n\nIf the file has not been previously seen in HybridAnalysis then we can submit it, wait for the scan to complete, and then Build Analysis Results and return the analysis to the parent Story.\n\nIf this scan results in an error (or does not return in 20 mins), then some information reflecting this will be returned.\n\nThis will only occur if the field 'submit_if_not_found' is explicitly set to 'true' in the parent Send to Story Action.",
+      "position": [
+        375.0,
+        360.0
+      ],
+      "guid": "3b1f23d44947934110facde45497638c"
+    },
+    {
+      "content": "# File Found!\n\nIf the file is found, we can go straight to the Build Analysis Results Action to extract relevant information and return it to the parent Story.",
+      "position": [
+        -180.0,
+        390.0
+      ],
+      "guid": "d493820a5032677c0b5262994e1e9c09"
+    },
+    {
+      "content": "# File Not Found\n\nIf the user has indicated that they do not want the file submitted to HybridAnalysis either by explicitly setting 'submit_if_not_found' to 'false, or by leaving out that field entirely, then we will bypass any further analysis.\n\nThe Build Analysis Results Action will contain some information indicating that the file hash was not found, and the file was not submitted.",
+      "position": [
+        1260.0,
+        480.0
+      ],
+      "guid": "3286e2ab95b948f8a231edf4c254f21c"
+    },
+    {
+      "content": "# Using this Story\n\nThis story can be initiated in a couple of ways.\n\n## Form\n\nThis Story has an attached form that can be used to upload a file. Any files submitted this way will be analysed in Hybrid Analysis, and the results will be sent back to the submitted by email.\n\n## Send To Story Action\n\nThis Story can be used by other Stories using the Send to Story Action. Using this method, the file will be submitted for analysis and the results will be returned to the original Story. The Send to Story Action included in this Story can be used to test out the process.",
+      "position": [
+        375.0,
+        -315.0
+      ],
+      "guid": "c605e2eac0c11e0962d698a88538c0da"
+    }
+  ],
+  "links": [
+    {
+      "source": 0,
+      "receiver": 20
+    },
+    {
+      "source": 1,
+      "receiver": 27
+    },
+    {
+      "source": 2,
+      "receiver": 5
+    },
+    {
+      "source": 2,
+      "receiver": 4
+    },
+    {
+      "source": 2,
+      "receiver": 3
+    },
+    {
+      "source": 3,
+      "receiver": 1
+    },
+    {
+      "source": 4,
+      "receiver": 8
+    },
+    {
+      "source": 5,
+      "receiver": 7
+    },
+    {
+      "source": 7,
+      "receiver": 21
+    },
+    {
+      "source": 8,
+      "receiver": 9
+    },
+    {
+      "source": 9,
+      "receiver": 11
+    },
+    {
+      "source": 9,
+      "receiver": 10
+    },
+    {
+      "source": 9,
+      "receiver": 12
+    },
+    {
+      "source": 10,
+      "receiver": 17
+    },
+    {
+      "source": 11,
+      "receiver": 19
+    },
+    {
+      "source": 12,
+      "receiver": 13
+    },
+    {
+      "source": 13,
+      "receiver": 16
+    },
+    {
+      "source": 13,
+      "receiver": 14
+    },
+    {
+      "source": 14,
+      "receiver": 15
+    },
+    {
+      "source": 15,
+      "receiver": 9
+    },
+    {
+      "source": 16,
+      "receiver": 17
+    },
+    {
+      "source": 17,
+      "receiver": 23
+    },
+    {
+      "source": 18,
+      "receiver": 25
+    },
+    {
+      "source": 19,
+      "receiver": 18
+    },
+    {
+      "source": 20,
+      "receiver": 2
+    },
+    {
+      "source": 21,
+      "receiver": 22
+    },
+    {
+      "source": 23,
+      "receiver": 24
+    },
+    {
+      "source": 25,
+      "receiver": 26
+    },
+    {
+      "source": 27,
+      "receiver": 28
+    }
+  ],
+  "diagram_layout": "{\"0b777ff4a74530fcccc42081549106c3\":[660,105],\"683fc308255012f96793b2f257054027\":[105,975],\"16b4c71380fb160b8ca1106ac0db2ca6\":[660,270],\"57a5f6f10e1a25be29fb13b8380257de\":[105,360],\"ac43753967034089287d35dd046071f1\":[660,405],\"657e87ddd984e0697a87c137726f2d37\":[1155,360],\"bd8e7a103b70e6c6458c38b847492053\":[195,105],\"39e01d146754f084edba39338254fe26\":[1155,975],\"dafc8986cab084c467604e34a634c74d\":[660,495],\"df2c16713d2137333d422947759c437c\":[660,585],\"de831352cecec7f116d87d3bf84b55c1\":[900,660],\"7bbe2f752bb98f7609bc2627442b4692\":[450,660],\"5fe54f1da728b2083dc798a902db1d88\":[660,660],\"5d85338b20013f0ee8ab6fbba4dde9c0\":[660,735],\"93b8b3c7bc7ac7ec11ce4fbd4cd1de87\":[660,810],\"47154e8a4b487e3de5f282b85eb8a0a9\":[660,885],\"1dffc7e005bf19cebe98ccb11d98b3f9\":[900,810],\"631bea25ad67e8f9d023226216f3c48e\":[900,975],\"b27c41d8f4c4f7ba7fa2959709c674a0\":[450,975],\"8c53c393f1723bf89cf16b116e1d20a8\":[450,810],\"9f6226a055f098d8c9ca7d52c930c5c8\":[660,195],\"6c2739e9ec13521f9cc375bdf0a7d8e6\":[1155,1050],\"3919d56f146f4d0cff57d00ec9e5653f\":[1155,1125],\"797da1115a28da468612fa8a51657aa2\":[900,1050],\"8de7bb4399c10efb35cbd019844d23de\":[900,1125],\"afe4b3e5a9afbacd5eeaaec9128b1f2a\":[450,1050],\"e1586d7b500af97ee09dc1bfebb80354\":[450,1125],\"79906cfbda477e0f953df5703a351d3e\":[105,1050],\"445c9b01dca3e40be25168c317ee5e77\":[105,1125]}",
+  "send_to_story_enabled": true,
+  "entry_agent_guid": "0b777ff4a74530fcccc42081549106c3",
+  "exit_agent_guids": [
+    "683fc308255012f96793b2f257054027",
+    "39e01d146754f084edba39338254fe26",
+    "631bea25ad67e8f9d023226216f3c48e",
+    "b27c41d8f4c4f7ba7fa2959709c674a0"
+  ],
+  "exit_agent_guid": "683fc308255012f96793b2f257054027",
+  "send_to_stories": [],
+  "form": {
+    "name": "Submit File to HybridAnalysis",
+    "description": "Upload a file for analysis by Hybrid Analysis.\n\nThe results will be sent by email to the submitter.",
+    "fields": [
+      {
+        "name": "Submit if not found",
+        "description": "If the file hash is not found in Hybrid Analysis, should the file be submitted for analysis?",
+        "required": true,
+        "type": "OPTION",
+        "multi_select": false,
+        "options": [
+          "true",
+          "false"
+        ],
+        "ranking": 1073741824,
+        "max_characters": null
+      },
+      {
+        "name": "Upload File",
+        "description": "",
+        "required": true,
+        "type": "FILE_UPLOAD",
+        "multi_select": false,
+        "options": [
+          "Option 1",
+          "Option 2"
+        ],
+        "ranking": 0,
+        "max_characters": null
+      }
+    ],
+    "visibility": "tenant",
+    "agent_guid": "0b777ff4a74530fcccc42081549106c3",
+    "success_message": "Thank you for your submission, the results will be sent via email."
+  }
+}

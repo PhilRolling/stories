@@ -1,0 +1,73 @@
+{
+  "schema_version": 4,
+  "name": "Where Filter",
+  "description": null,
+  "guid": "c14a863d0a778212d08be5cb27d7f231",
+  "exported_at": "2022-04-26T14:13:30Z",
+  "agents": [
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Sample",
+      "disabled": false,
+      "guid": "a84ea7752f20a232b5c5f809d765a6fa",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "people": [
+            {
+              "id": "1",
+              "name": "alice"
+            },
+            {
+              "id": "2",
+              "name": "bob"
+            },
+            {
+              "id": "3",
+              "name": "carol"
+            }
+          ]
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Filter for Carol",
+      "disabled": false,
+      "guid": "3c7c84548a937b196b19eab752e5abad",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "result": "{{sample.people | where: 'name', 'carol' | as_object}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    }
+  ],
+  "diagram_notes": [],
+  "links": [
+    {
+      "source": 0,
+      "receiver": 1
+    }
+  ],
+  "diagram_layout": "{\"a84ea7752f20a232b5c5f809d765a6fa\":[285,90],\"3c7c84548a937b196b19eab752e5abad\":[285,195]}",
+  "send_to_story_enabled": false,
+  "entry_agent_guid": null,
+  "exit_agent_guids": [],
+  "exit_agent_guid": null,
+  "send_to_stories": [],
+  "form": {
+    "name": "Where Filter Form",
+    "description": "",
+    "fields": [],
+    "visibility": "tenant",
+    "agent_guid": null,
+    "success_message": "Thank you for your submission"
+  }
+}

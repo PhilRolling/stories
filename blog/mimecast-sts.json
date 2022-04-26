@@ -1,0 +1,767 @@
+{
+  "schema_version": 4,
+  "name": "Mimecast STS",
+  "description": "## Overview\n\nA Send to Story workflow to enable querying various Mimecast endpoints with the correct HTTP request structure.\n\n## Setup\n\n+ Import the Send to Story 'Mimecast STS'\n+ Ensure that the story is enabled for 'Send to Story'\n+ Create a Text Credential 'mimecast-app-id'\n+ Create a Text Credential 'mimecast-app-key'\n+ Create a Text Credential 'mimecast-access-key'\n+ Create a Text Credential 'mimecast-secret-key'\n\nSearch for a Mimecast template in the templates panel e.g. 'Get Account Details'\n\nDrag this template onto the storyboard\n\nEnsure that the name of the Story selected in the Send to Story Agent is the name of your Story \n\nClick 'Run'\n\nNow you should be able to pass any data to Mimecast dynamically\n\n2022-02-17\n- TODO\nwill likely need to update the Form to get \"Sender, Subject\" and pull recipient from form submission\n- Pull filehash from email (it's SHA256) - and send to VirusTotal\n- Pass ",
+  "guid": "f2b067b140df58a6db95e20b4f722815",
+  "exported_at": "2022-04-26T14:13:55Z",
+  "agents": [
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Return Results",
+      "disabled": false,
+      "guid": "f82ea685aaf21655646a394c4fe84157",
+      "options": {
+        "mode": "message_only",
+        "payload": "{{.send_api_request_to_mimecast | as_object }}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Send API Request to Mimecast",
+      "disabled": false,
+      "guid": "5e8a0623e36a9be88e27e448327ac99c",
+      "options": {
+        "placeholders": [
+          "{% capture uri %}{{.webhook_agent.uri}}{% endcapture %}",
+          "{% capture app-id %}{{ .CREDENTIAL.mimecast_app_id }}{% endcapture %}",
+          "{% capture app-key %}{{ .CREDENTIAL.mimecast_app_key }}{% endcapture %}",
+          "{% capture access-key %}{{ .CREDENTIAL.mimecast_access_key }}{% endcapture %}",
+          "{% capture secret-key-cred %}{{ .CREDENTIAL.mimecast_secret_key }}{% endcapture %}{% capture secret-key %}{{ secret-key-cred | base64_decode }}{% endcapture %}",
+          "{% capture date %}{{ 'now' | date: '%a, %e %b %Y %H:%M:%S %Z' }}{% endcapture %}",
+          "{% capture req-id %}{% story_run_guid %}{% endcapture %}",
+          "{% capture data-to-sign %}{{date}}:{{req-id}}:{{uri}}:{{app-key}}{% endcapture %}",
+          "{% capture signature %}{{ data-to-sign | hmac_sha1_digest: secret-key }}{% endcapture %}"
+        ],
+        "url": "https://eu-api.mimecast.com{{uri}}",
+        "method": "post",
+        "content_type": "application/json",
+        "headers": {
+          "x-mc-date": "{{ date }}",
+          "x-mc-req-id": "{{ req-id }}",
+          "x-mc-app-id": "{{ app-id }}",
+          "Authorization": "MC {{ access-key }}:{{ signature | base64_encode }}"
+        },
+        "payload": "{{.webhook_agent.payload | as_object }}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Send to Mimecast without payload",
+      "disabled": false,
+      "guid": "c15d7db540eb17be4c5eccb352c42612",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/domain/get-provision-status"
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Send to Mimecast with data payload",
+      "disabled": false,
+      "guid": "94b6131b9ce312e480b6ea443fc69737",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/domain/get-provision-status",
+          "payload": {
+            "data": [
+              {
+                "domain": "tines.dev"
+              }
+            ]
+          }
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Send API Request to Mimecast",
+      "disabled": false,
+      "guid": "2bf90eb29b492dd7597d98ba05ab05bd",
+      "options": {
+        "placeholders": [
+          "{% capture uri %}{{.webhook_agent.uri}}{% endcapture %}",
+          "{% capture app-id %}{{ .CREDENTIAL.mimecast_app_id }}{% endcapture %}",
+          "{% capture app-key %}{{ .CREDENTIAL.mimecast_app_key }}{% endcapture %}",
+          "{%capture access-key%}{{.CREDENTIAL.mimecast_access_key}}{%endcapture%}",
+          "{% capture secret-key-cred %}{{ .CREDENTIAL.mimecast_secret_key }}{% endcapture %}{% capture secret-key %}{{ secret-key-cred | base64_decode }}{% endcapture %}",
+          "{% capture date %}{{ 'now' | date: '%a, %e %b %Y %H:%M:%S %Z' }}{% endcapture %}",
+          "{% capture req-id %}{% story_run_guid %}{% endcapture %}",
+          "{% capture data-to-sign %}{{date}}:{{req-id}}:{{uri}}:{{app-key}}{% endcapture %}",
+          "{% capture signature %}{{ data-to-sign | hmac_sha1_digest: secret-key }}{% endcapture %}"
+        ],
+        "url": "https://eu-api.mimecast.com/api/account/get-account",
+        "method": "post",
+        "content_type": "json",
+        "headers": {
+          "x-mc-date": "{{ date }}",
+          "x-mc-req-id": "{{ req-id }}",
+          "x-mc-app-id": "{{ app-id }}",
+          "Authorization": "MC mYtOL3XZCOwG96BOiFTZRgCUaxGGmSGHvDK4RDBaGscWCJJH2OrhxgWZ6CadAnHu14mJhPPeTU9M1Ylq13Wd6UlFPipdOZWibKgy57Jd2rDuVB6psDRG0-ROAgM4-fuj-EEuc7ev0NI_GFghHLdpzQ:{{signature | base64_encode}}"
+        },
+        "payload": {
+          "data": []
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::WebhookAgent",
+      "name": "Webhook Agent",
+      "disabled": false,
+      "guid": "1da01d271f12d3c3a4896907cba4cfdf",
+      "options": {
+        "secret": "a41a92366750cd7951bc321a1901ca39",
+        "verbs": "get,post",
+        "path": "7d51610e62c50f51199daa68409e2567"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if No Data Payload",
+      "disabled": false,
+      "guid": "b9301d74985e8d2ff14977d1d139c5b6",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "^$",
+            "path": "{{.webhook_agent.payload}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Data Payload",
+      "disabled": false,
+      "guid": "7cc9c0abf918f68ac314c0eaf7edb7b6",
+      "options": {
+        "rules": [
+          {
+            "type": "!regex",
+            "value": "^$",
+            "path": "{{.webhook_agent.payload}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Verify a Domain",
+      "disabled": false,
+      "guid": "aaaa451e42a1da93ebe6852dcb51f563",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/domain/verify-domain",
+          "payload": {
+            "data": [
+              {
+                "domain": "tines.dev",
+                "inboundType": "known"
+              }
+            ]
+          }
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Find Groups",
+      "disabled": false,
+      "guid": "27eb58402478c4de0df1d33402f1a1bd",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/directory/find-groups"
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Make Request to Mimecast without a Payload",
+      "disabled": false,
+      "guid": "780656d860a6ec256ae3a79041781b9e",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/ttp/url/get-logs"
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Get Threat Intel Feed",
+      "disabled": false,
+      "guid": "abdf5bc91fd2dd7341ab11279c7f7a1d",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/ttp/threat-intel/get-feed",
+          "payload": {
+            "data": [
+              {
+                "start": "2021-02-20T10:15:30+0000"
+              }
+            ]
+          }
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Get URL Logs",
+      "disabled": false,
+      "guid": "0a9431e88d80893419a4ec4b2a7c38a9",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/ttp/url/get-logs",
+          "payload": {
+            "data": [
+              {
+                "scanResult": "all"
+              }
+            ]
+          }
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Get Sender Policy",
+      "disabled": false,
+      "guid": "cede21881b8a59868a8c24ea86a4ccae",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/policy/blockedsenders/get-policy"
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Get Message Info",
+      "disabled": false,
+      "guid": "d1bf86ba1be765d8d1db35458683c2fc",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/message-finder/get-message-info",
+          "payload": {
+            "data": [
+              {
+                "id": "eNpFjlFrwjAUhf9LXrXYpEkbRQajYVtxc2x26kAoMbnM4tJKkzjW4X9f3ARf77nnO98PsqB8B7VGE2TWyyIXeinuHpJHmu76576YF2R-b9jijayeyGa0bUshZ2I2yPe9wO_9oXldrUvB9GY02H4BGiID1soPWDjpvC2_DxDAO_jU1-jFg4ciDDKcEppQliVD5ExzVvB7B51h4Vl561oDnWr1GZFjfIszGgKpXH38F74cqyuougCqOE6raQyc0jHXUZYoHlGFScSVVBHQOEvHjFNO9E1AHqGzddugCQ4izd9e6KPTLzVbVc8"
+              }
+            ]
+          }
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Search Message",
+      "disabled": false,
+      "guid": "b2b8276658699c30f2ae92ebe5b682e5",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/message-finder/search",
+          "payload": {
+            "data": [
+              {
+                "start": "2022-02-01T10:15:30+0000",
+                "end": "2022-02-5T10:15:30+0000",
+                "advancedTrackAndTraceOptions": {
+                  "to": "philip.rolling@renre.com",
+                  "from": "philip.rolling@gmail.com",
+                  "subject": "Encrypted Email Test1"
+                }
+              }
+            ]
+          }
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Event Transform Action",
+      "disabled": false,
+      "guid": "79ad2c6a468ff428b85b88691ac5ee6d",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "message": "https://eu-api.mimecast.com{{uri}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Send API Request to Mimecast",
+      "disabled": false,
+      "guid": "ebb1bf6b36e1a69d2ed206e5e0cd541a",
+      "options": {
+        "placeholders": [
+          "{% capture uri %}{{.webhook_agent.uri}}{% endcapture %}",
+          "{% capture app-id %}{{ .CREDENTIAL.mimecast_app_id }}{% endcapture %}",
+          "{% capture app-key %}{{ .CREDENTIAL.mimecast_app_key }}{% endcapture %}",
+          "{% capture access-key %}{{ .CREDENTIAL.mimecast_access_key }}{% endcapture %}",
+          "{% capture secret-key-cred %}{{ .CREDENTIAL.mimecast_secret_key }}{% endcapture %}{% capture secret-key %}{{ secret-key-cred | base64_decode }}{% endcapture %}",
+          "{% capture date %}{{ 'now' | date: '%a, %e %b %Y %H:%M:%S %Z' }}{% endcapture %}",
+          "{% capture req-id %}{% story_run_guid %}{% endcapture %}",
+          "{% capture data-to-sign %}{{date}}:{{req-id}}:{{uri}}:{{app-key}}{% endcapture %}",
+          "{% capture signature %}{{ data-to-sign | hmac_sha1_digest: secret-key }}{% endcapture %}"
+        ],
+        "url": "https://empty-fern-8732.tines.com/example-echo",
+        "method": "post",
+        "content_type": "json",
+        "payload": {
+          "payload": "{{.webhook_agent.payload | as_object }}",
+          "x-mc-date": "{{date}}",
+          "x-mc-req-id": "{{req-id}}",
+          "x-mc-app-id": "{{app-id}}",
+          "Authorization": "MC {{access-key}}:{{signature | base64_encode}}",
+          "url": "https://eu-api.mimecast.com{{uri}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Send API Request to Mimecast",
+      "disabled": false,
+      "guid": "1bec1b78ba910913f2b9e6a456450ddb",
+      "options": {
+        "placeholders": [
+          "{% capture uri %}{{.webhook_agent.uri}}{% endcapture %}",
+          "{% capture app-id %}{{ .CREDENTIAL.mimecast_app_id }}{% endcapture %}",
+          "{% capture app-key %}{{ .CREDENTIAL.mimecast_app_key }}{% endcapture %}",
+          "{% capture access-key %}{{ .CREDENTIAL.mimecast_access_key }}{% endcapture %}",
+          "{%capture secret-key-cred%}{{.CREDENTIAL.mimecast_secret_key}}{%endcapture%}{%capture secret-key%}{{secret-key-cred | base64_decode}}{%endcapture%}",
+          "{% capture date %}{{ 'now' | date: '%a, %e %b %Y %H:%M:%S %Z' }}{% endcapture %}",
+          "{% capture req-id %}{% story_run_guid %}{% endcapture %}",
+          "{% capture data-to-sign %}{{date}}:{{req-id}}:{{uri}}:{{app-key}}{% endcapture %}",
+          "{%capture signature%}{{data-to-sign | hmac_sha1_digest: secret-key}}{%endcapture%}"
+        ],
+        "url": "https://eu-api.mimecast.com{{uri}}",
+        "method": "post",
+        "content_type": "json",
+        "headers": {
+          "x-mc-date": "{{ date }}",
+          "x-mc-req-id": "{{ req-id }}",
+          "x-mc-app-id": "{{ app-id }}",
+          "Authorization": "MC {{ access-key }}:{{ signature | base64_encode }}"
+        },
+        "payload": {
+          "data": []
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Get Account Details Domain",
+      "disabled": false,
+      "guid": "a7bf1f4e23b57200aa45069cd926e216",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/account/get-account"
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Get Hold Message List",
+      "disabled": false,
+      "guid": "f302387f86be7d65e21e5392652f21c5",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/gateway/get-hold-message-list",
+          "payload": {
+            "data": [
+              {
+                "start": "2011-12-03T10:15:30+0000"
+              }
+            ]
+          }
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Search for a Hash",
+      "disabled": false,
+      "guid": "147fac2aad7ec9adab7e8f2c85a066cb",
+      "options": {
+        "url": "https://jbxcloud.joesecurity.org/api/v2/analysis/search",
+        "content_type": "form",
+        "method": "post",
+        "payload": {
+          "apikey": "{{.CREDENTIAL.joesandbox_api}}",
+          "q": "{{2201f94bca0045dce0d71f64455d790695493fd74087c597a53413f4a7014cc2}}"
+        },
+        "headers": {
+          "user-agent": "Joe Sandbox"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Event Transform Action",
+      "disabled": false,
+      "guid": "4fde8b1824d26788a49f9dc9ee004057",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "message": "This is an automatically generated message from Tines{{get_message_info.body.data.first.recipientInfo.txInfo.transmissionComponents.first.hash}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Search for a Message based on Sender and Subject",
+      "disabled": false,
+      "guid": "8f7126b30be3a0cb780836305c1d365f",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/message-finder/search",
+          "data": [
+            {
+              "advancedTrackAndTraceOptions": {
+                "to": "philip.rolling@renre.com,",
+                "from": "philip.rolling@gmail.com,",
+                "subject": "Encrypted Email Test 2"
+              }
+            }
+          ]
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::WebhookAgent",
+      "name": "Webhook-PR",
+      "disabled": false,
+      "guid": "193076aa1739c7433014ea8ce3053537",
+      "options": {
+        "path": "61b46c7945559dc3863431840a6621ba",
+        "secret": "b21ad68cf6c6a18d16dfcf1ae1f934c5",
+        "verbs": "get,post"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Get Hold Message List",
+      "disabled": false,
+      "guid": "cca1272d75e536aed4b8878c74a47621",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/gateway/get-hold-message-list",
+          "payload": {
+            "data": [
+              {
+                "start": "2011-12-03T10:15:30+0000"
+              }
+            ]
+          }
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Get Message Attachment Hash",
+      "disabled": false,
+      "guid": "40123529b0d55a959106dadbd777539a",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/account/get-account"
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Search for a Hash in Joe Sandbox",
+      "disabled": false,
+      "guid": "ae29c3320f229676efa6f53be09a7585",
+      "options": {
+        "url": "https://jbxcloud.joesecurity.org/api/v2/analysis/search",
+        "content_type": "form",
+        "method": "post",
+        "payload": {
+          "apikey": "{{ .CREDENTIAL.joesandbox }}",
+          "q": "{{.hash}}"
+        },
+        "headers": {
+          "user-agent": "Joe Sandbox"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Search for File Hash in VirusTotal",
+      "disabled": false,
+      "guid": "076dbe4720930ac1622ac7de844e18c3",
+      "options": {
+        "url": "https://www.virustotal.com/api/v3/files/{{file_hash }}",
+        "content_type": "json",
+        "method": "get",
+        "payload": {},
+        "headers": {
+          "x-apikey": "{{.CREDENTIAL.virustotal}}"
+        },
+        "retry_on_status": [
+          "429"
+        ]
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Upload a File to Joe Sandbox for Analysis",
+      "disabled": false,
+      "guid": "28a35446dd994b845dc83a3ed7a0db92",
+      "options": {
+        "url": "https://jbxcloud.joesecurity.org/api/v2/submission/new",
+        "content_type": "data",
+        "method": "post",
+        "payload": {
+          "apikey": "{{ .CREDENTIAL.joesandbox }}",
+          "accept-tac": "1",
+          "file": {
+            "contents": "{{.file_base64_encoded_contents | base64_decode}}",
+            "filename": "{{.file_name}}",
+            "name": "sample"
+          }
+        },
+        "headers": {
+          "user-agent": "Joe Sandbox"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Make Request to Mimecast with a Payload - Send FIle https://integrations.mimecast.com/documentation/endpoint-reference/message-queues/get-file/",
+      "disabled": false,
+      "guid": "0b74c754162de8dcad270f2102691dd0",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "{{.uri}}",
+          "payload": {
+            "data": [
+              {
+                "key": "value"
+              }
+            ]
+          }
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Search for a Message in Mimecast (formerly Message Finder)",
+      "disabled": false,
+      "guid": "50ce7dbd1a33bf2362135c50f39f34fc",
+      "options": {
+        "story": "{{ .STORY.mimecast_sts }}",
+        "payload": {
+          "uri": "/api/message-finder/search",
+          "payload": {
+            "data": [
+              {
+                "start": "Date String",
+                "end": "Date String",
+                "searchReason": "String",
+                "advancedTrackAndTraceOptions": {
+                  "senderIP": "String",
+                  "to": "philip.rolling@renre.com",
+                  "from": "philip.rolling@gmail.com",
+                  "subject": "String",
+                  "route": "String"
+                },
+                "messageId": "String"
+              }
+            ]
+          }
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    }
+  ],
+  "diagram_notes": [
+    {
+      "content": "https://pbs.twimg.com/profile_images/1270374089065144321/xt8JEr2S_400x400.jpg\n\n# Overview\n\nA Send to Story workflow to enable querying various Mimecast endpoints with the correct HTTP request structure.\n\n## Setup\n\n+ Import the Send to Story 'Mimecast STS'\n+ Ensure that the story is enabled for 'Send to Story'\n+ Create a Text Credential 'mimecast-app-id'\n+ Create a Text Credential 'mimecast-app-key'\n+ Create a Text Credential 'mimecast-access-key'\n+ Create a Text Credential 'mimecast-secret-key'\n\nSearch for a Mimecast template in the templates panel e.g. 'Get Account Details'\n\nDrag this template onto the storyboard\n\nEnsure that the name of the Story selected in the Send to Story Agent is the name of your Story \n\nClick 'Run'\n\nNow you should be able to pass any data to Mimecast dynamically\n\n",
+      "position": [
+        -780.0,
+        -255.0
+      ],
+      "guid": "3da92ee693f9675fd6d9b10d0b2711e2"
+    }
+  ],
+  "links": [
+    {
+      "source": 1,
+      "receiver": 0
+    },
+    {
+      "source": 5,
+      "receiver": 6
+    },
+    {
+      "source": 5,
+      "receiver": 7
+    },
+    {
+      "source": 6,
+      "receiver": 18
+    },
+    {
+      "source": 7,
+      "receiver": 17
+    },
+    {
+      "source": 7,
+      "receiver": 1
+    },
+    {
+      "source": 14,
+      "receiver": 22
+    },
+    {
+      "source": 18,
+      "receiver": 0
+    },
+    {
+      "source": 21,
+      "receiver": 22
+    },
+    {
+      "source": 24,
+      "receiver": 23
+    }
+  ],
+  "diagram_layout": "{\"f82ea685aaf21655646a394c4fe84157\":[-390,210],\"5e8a0623e36a9be88e27e448327ac99c\":[-150,105],\"c15d7db540eb17be4c5eccb352c42612\":[-780,735],\"94b6131b9ce312e480b6ea443fc69737\":[-780,645],\"2bf90eb29b492dd7597d98ba05ab05bd\":[-240,420],\"1da01d271f12d3c3a4896907cba4cfdf\":[-390,-75],\"b9301d74985e8d2ff14977d1d139c5b6\":[-390,15],\"7cc9c0abf918f68ac314c0eaf7edb7b6\":[-150,15],\"aaaa451e42a1da93ebe6852dcb51f563\":[-780,900],\"27eb58402478c4de0df1d33402f1a1bd\":[-780,825],\"780656d860a6ec256ae3a79041781b9e\":[-780,975],\"abdf5bc91fd2dd7341ab11279c7f7a1d\":[-780,570],\"0a9431e88d80893419a4ec4b2a7c38a9\":[-780,495],\"cede21881b8a59868a8c24ea86a4ccae\":[-780,420],\"d1bf86ba1be765d8d1db35458683c2fc\":[-780,1080],\"b2b8276658699c30f2ae92ebe5b682e5\":[-780,1155],\"79ad2c6a468ff428b85b88691ac5ee6d\":[135,225],\"ebb1bf6b36e1a69d2ed206e5e0cd541a\":[135,105],\"1bec1b78ba910913f2b9e6a456450ddb\":[-390,105],\"a7bf1f4e23b57200aa45069cd926e216\":[-480,420],\"f302387f86be7d65e21e5392652f21c5\":[-465,525],\"147fac2aad7ec9adab7e8f2c85a066cb\":[-780,1275],\"4fde8b1824d26788a49f9dc9ee004057\":[-780,1365],\"8f7126b30be3a0cb780836305c1d365f\":[-195,855],\"193076aa1739c7433014ea8ce3053537\":[-195,765],\"cca1272d75e536aed4b8878c74a47621\":[-195,1170],\"40123529b0d55a959106dadbd777539a\":[-195,960],\"ae29c3320f229676efa6f53be09a7585\":[-75,1065],\"076dbe4720930ac1622ac7de844e18c3\":[165,1065],\"28a35446dd994b845dc83a3ed7a0db92\":[-195,1425],\"0b74c754162de8dcad270f2102691dd0\":[-195,1260],\"50ce7dbd1a33bf2362135c50f39f34fc\":[60,855]}",
+  "send_to_story_enabled": true,
+  "entry_agent_guid": "1da01d271f12d3c3a4896907cba4cfdf",
+  "exit_agent_guids": [
+    "f82ea685aaf21655646a394c4fe84157"
+  ],
+  "exit_agent_guid": "f82ea685aaf21655646a394c4fe84157",
+  "send_to_stories": [],
+  "form": {
+    "name": "New story thomas@tines.io Form",
+    "description": "",
+    "fields": [
+      {
+        "name": "Email Subject",
+        "description": "",
+        "required": true,
+        "type": "SHORT_TEXT",
+        "multi_select": false,
+        "options": [
+          "Option 1",
+          "Option 2"
+        ],
+        "ranking": 1073741824,
+        "max_characters": null
+      },
+      {
+        "name": "Sender's Email",
+        "description": "",
+        "required": true,
+        "type": "EMAIL",
+        "multi_select": false,
+        "options": [
+          "Option 1",
+          "Option 2"
+        ],
+        "ranking": 0,
+        "max_characters": null
+      }
+    ],
+    "visibility": "tenant",
+    "agent_guid": "193076aa1739c7433014ea8ce3053537",
+    "success_message": "Thank you for your submission"
+  }
+}

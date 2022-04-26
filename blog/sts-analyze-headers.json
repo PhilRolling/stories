@@ -1,0 +1,356 @@
+{
+  "schema_version": 4,
+  "name": "StS Analyze Headers",
+  "description": null,
+  "guid": "48addc0e6ce1af6a3d57a95e173f7f09",
+  "exported_at": "2022-04-26T14:14:10Z",
+  "agents": [
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Search IP Rep in IP Quality Score",
+      "disabled": false,
+      "guid": "1e8ed653110c6a917a6fe09de887fd3c",
+      "options": {
+        "url": "https://ipqualityscore.com/api/json/ip/{{.CREDENTIAL.ipqualityscore}}/{{.extract_ips_from_headers.ips.last}}?strictness=1&allow_public_access_points=true&lighter_penalties=true",
+        "content_type": "json",
+        "method": "get",
+        "headers": {},
+        "log_error_on_status": [],
+        "manual_time": "90"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Results",
+      "disabled": false,
+      "guid": "fccd515632865fccf9c289552dc4d07c",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "spf": "{{.extract_mail_auth.spf}}",
+          "dkim": "{{.extract_mail_auth.dkim}}",
+          "dmarc": "{{.extract_mail_auth.dmarc}}",
+          "initial_ip": "{{.extract_ips_from_headers.ips.last | default: 'not found'}}",
+          "organization": "{{.lookup_ip_in_ip_api.body.org | default: 'Unknown'}}",
+          "country": "{{.lookup_ip_in_ip_api.body.country | default: 'Unknown'}}",
+          "city": "{{.lookup_ip_in_ip_api.body.city | default: 'Unknown'}}",
+          "recent_spam_activity": "{% if .search_ip_rep_in_ip_quality_score.body.fraud_score >= 85 %}Identified spam in the past 24-48 hours{% elsif .search_ip_rep_in_ip_quality_score.body.fraud_score >= 75 %}Identified spam in the past month{% else %}Not associated with recent spam activity{% endif %}",
+          "ip_sender_reputation": "{% assign score = .search_ip_rep_in_ip_quality_score.body.fraud_score %}{% if score >=85 %}Bad{% elsif score >= 75 %}Poor{% elsif score >= 50 %}Suspicious{% elsif score >=11 %}OK{% elsif score <=10%}Good{% else %}unknown{% endif %}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "IPs Not Found",
+      "disabled": false,
+      "guid": "fe8bd9727d28ab71bddf995dc43113a3",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "false",
+            "path": "{{.check_for_ips_in_headers.rule_matched}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Auth Results Found",
+      "disabled": false,
+      "guid": "8416949619f7f6f70e2a45c319f41264",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "true",
+            "path": "{{.check_for_authentication_results.rule_matched}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Check for IPs in Headers",
+      "disabled": false,
+      "guid": "e012fb63c755aa5296a79e5a0660c428",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b",
+            "path": "{{.receive_headers.body.headers.Received}}"
+          }
+        ],
+        "emit_no_match": "true"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Auth Results Not Found",
+      "disabled": false,
+      "guid": "f4368715e34dae4d53afe6266348f3f1",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "false",
+            "path": "{{.check_for_authentication_results.rule_matched}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::WebhookAgent",
+      "name": "Receive Headers",
+      "disabled": false,
+      "guid": "67003384847767cf53a433de5cc42b73",
+      "options": {
+        "secret": "4d4f904958cab3df7b5d5e7862fb3905",
+        "verbs": "get,post",
+        "path": "9ebfd8b40da08f3916120eee9d1136d4"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "IPs Found",
+      "disabled": false,
+      "guid": "11aa08133e86dad220e672760b6c4016",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "true",
+            "path": "{{.check_for_ips_in_headers.rule_matched}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Check for Authentication Results",
+      "disabled": false,
+      "guid": "c8994aa21e56a090617cc2d446c6933e",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": ".",
+            "path": "{{.receive_headers.body.headers.Authentication-Results}}"
+          }
+        ],
+        "emit_no_match": "true"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Extract IPs from Headers",
+      "disabled": false,
+      "guid": "5206cb86cd2bcd7173a0953fc88b46ca",
+      "options": {
+        "mode": "extract",
+        "matchers": [
+          {
+            "path": "{{.receive_headers.body.headers.Received | regex_replace: '(127\\.)|(10\\.)|(172\\.1[6-9]\\.)|(172\\.2[0-9]\\.)|(172\\.3[0-1]\\.)|(192\\.168\\.)', ''}}.",
+            "regexp": "(?<=\\[|\\(|\\s)\\d{1,3}(?:\\.\\d{1,3}){3}(?=\\]|\\)|\\s)",
+            "to": "ips"
+          }
+        ]
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Extract Mail Auth",
+      "disabled": false,
+      "guid": "785f78d1bf69259f3f57494073debd33",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "spf": "{% if receive_headers.body.headers.Authentication-Results contains 'spf=pass' %}pass{% elsif receive_headers.body.headers.Authenticaion-Results contains 'spf=fail' receive_headers.body.headers.Authenticaion-Results contains 'spf=softfail' %}fail{% elsif receive_headers.body.headers.Authenticaion-Results contains 'spf=neutral' %}neutral{% else %}unknown{% endif %}",
+          "dkim": "{% if receive_headers.body.headers.Authentication-Results contains 'dkim=pass' %}pass{% elsif receive_headers.body.headers.Authenticaion-Results contains 'dkim=fail' %}fail{% elsif receive_headers.body.headers.Authenticaion-Results contains 'dkim=temperror' %}error{% else %}unknown{% endif %}",
+          "dmarc": "{% if receive_headers.body.headers.Authentication-Results contains 'dmarc=pass' %}pass{% elsif receive_headers.body.headers.Authenticaion-Results contains 'dmarc=fail' %}fail{% else %}unknown{% endif %}"
+        },
+        "manual_time": "60"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Extract Mail Auth",
+      "disabled": false,
+      "guid": "7182b57583a1fbccef6e39628dbd603e",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "spf": "{% if receive_headers.body.headers.received-spf contains 'Fail' or receive_headers.body.headers.received-spf contains 'fail' %}fail{% elsif receive_headers.body.headers.received-spf contains 'pass' %}pass{% elsif receive_headers.body.headers.received-spf %}found{% else %}not_found{% endif %}",
+          "dkim": "{% if receive_headers.body.headers.DKIM-Signature %}found{% else %}not_found{% endif %}",
+          "dmarc": "{% if receive_headers.body.headers.dmarc contains 'pass' or receive_headers.body.headers.dmarc contains 'Pass' %}pass{% elsif receive_headers.body.headers.dmarc contains 'fail' or receive_headers.body.headers.dmarc contains 'Fail' %}fail{% elsif receive_headers.body.headers.dmarc %}found{% else %}not_found{% endif %}"
+        },
+        "manual_time": "60"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Send to Story Action",
+      "disabled": false,
+      "guid": "2b0d97f63d7b5cb4a8cb5c8ae7c13a78",
+      "options": {
+        "story": "{{ .STORY.sts_analyze_headers }}",
+        "payload": {
+          "headers": {
+            "Return-Path": "<martin@tines.xyz>",
+            "Received": "from box.tines.xyz ([127.0.0.1])\tby box.tines.xyz (Dovecot) with LMTP id 7Gv7MlXfL2AragAApMfTvg\tfor <martin@tines.xyz>; Fri, 19 Feb 2021 15:55:01 +0000\nfrom authenticated-user (box.tines.xyz [138.68.142.188])\t(using TLSv1.2 with cipher ECDHE-RSA-AES128-GCM-SHA256 (128/128 bits))\t(No client certificate requested)\tby box.tines.xyz (Postfix) with ESMTPSA id 9433B20FE6\tfor <martin@tines.xyz>; Fri, 19 Feb 2021 15:55:01 +0000 (GMT)",
+            "Date": "Fri, 19 Feb 2021 15:55:01 +0000",
+            "From": "martin@tines.xyz",
+            "To": "martin@tines.xyz",
+            "Message-ID": "<4d23ad444cac802226f1bd25ffec934b@tines.xyz>",
+            "Subject": "Analyse please",
+            "Mime-Version": "1.0",
+            "Content-Type": "multipart/mixed; boundary=\"=_dfe81afc97272fba462897ad923986b6\"",
+            "Delivered-To": "<martin@tines.xyz>",
+            "X-Spam-Checker-Version": "SpamAssassin 3.4.2 (2018-09-13) on box.tines.xyz",
+            "X-Spam-Level": "**",
+            "X-Spam-Status": "No, score=2.4 required=5.0 tests=ALL_TRUSTED,DKIM_SIGNED,\tDKIM_VALID,DKIM_VALID_AU,FROM_SUSPICIOUS_NTLD,FROM_SUSPICIOUS_NTLD_FP,\tPDS_OTHER_BAD_TLD,TVD_SPACE_RATIO,URIBL_BLOCKED,URIBL_PH_SURBL\tautolearn=no autolearn_force=no version=3.4.2",
+            "X-Spam-Report": "* -1.0 ALL_TRUSTED Passed through trusted hosts only via SMTP\t*  0.0 URIBL_BLOCKED ADMINISTRATOR NOTICE: The query to URIBL was\t*      blocked.  See\t*      http://wiki.apache.org/spamassassin/DnsBlocklists#dnsbl-block\t*      for more information.\t*      [URIs: tines.io]\t*  2.0 PDS_OTHER_BAD_TLD Untrustworthy TLDs\t*      [URI: palnotify.xyz (xyz)]\t*  0.1 DKIM_SIGNED Message has a DKIM or DK signature, not necessarily\t*       valid\t* -0.1 DKIM_VALID_AU Message has a valid DKIM or DK signature from\t*      author's domain\t* -0.1 DKIM_VALID Message has at least one valid DKIM or DK signature\t*  0.0 URIBL_PH_SURBL Contains an URL listed in the PH SURBL blocklist\t*      [URIs: palnotify.xyz]\t*  1.0 FROM_SUSPICIOUS_NTLD_FP From abused NTLD\t*  0.0 TVD_SPACE_RATIO No description available.\t*  0.5 FROM_SUSPICIOUS_NTLD From abused NTLD",
+            "X-Spam-Score": "2.4",
+            "DKIM-Signature": "v=1; a=rsa-sha256; c=simple/simple; d=tines.xyz; s=mail;\tt=1613750101; bh=bN6kzQQ1wYWcoLLd8FvrWBkVFZ1rxyyVy7Ptf5Xjr3c=;\th=Date:From:To:Subject:From;\tb=Juu9xKTI+dkrW79mkau3e5Dv25cofMnio1r+Ko4HFeRlhAxxDUnwdE94cD0uS1d+D\t 8bdZeVB1FnDeSiITvSY6/veDXH7OtsrhMtwwzzzgBFNAtlKIy0J8YmDUPDq4BIGOx2\t bNmzQkY1T6hwiC2WUKBhqKJ53jnGvZmgvBJZil86btPZVaOy6yN2u6Ijq4S/YlPd92\t h0JstcC74r9UTeu/5ObMf9LujOOg0DOVz/z8ApDcC9NQwGY77VIgwTiA290fLQ4htJ\t jsO8Q981LEeT65YV5CqAMq/Al6foHS3jwqNOtaneRIg3yPA0bVXj3fAFs6NQz+eHMi\t dk5rd2PZQfZLQ==",
+            "X-Sender": "martin@tines.xyz"
+          }
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Lookup IP in IP-API",
+      "disabled": false,
+      "guid": "d29a831d4ae80f0666c569a33781d1f5",
+      "options": {
+        "url": "http://ip-api.com/json/{{.extract_ips_from_headers.ips.last}}",
+        "content_type": "json",
+        "method": "post",
+        "payload": {},
+        "headers": {}
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    }
+  ],
+  "diagram_notes": [
+    {
+      "content": "# Identify Originating IP\n\nChecking to see if there are any IPs found in the mail headers.\n\nIf there are, the earliest identified IP will be extracted and analysed for reputation and location.\n\nIf no IPs are found, these checks will be skipped.",
+      "position": [
+        195.0,
+        75.0
+      ],
+      "guid": "a5140ddc5614fb7287ccaf98ebf20da2"
+    },
+    {
+      "content": "# Identifying Spoofing\n\nIf an 'Authentication-Results' fields is identified, some regexes and checks will be run on this field to attempt to identify DMARC, SPF, and DKIM results.\n\nIf no 'Authentication-Results' is found, some attempts are made to look for these fields in the mail headers, and give some insight into whether the mail is failing any of these checks.\n\nThis is a best effort check as mail header format is not fully consistent or standard across providers.",
+      "position": [
+        990.0,
+        450.0
+      ],
+      "guid": "4ce992615ff1615c5fcb22a9752ad95f"
+    },
+    {
+      "content": "# Summarising Results\n\nThe Build Results Action will summarise and construct the results of this story and format them.\n\nThese fields will be returned to the parent Story.",
+      "position": [
+        435.0,
+        795.0
+      ],
+      "guid": "4d51d007bd329e049cb1217316f0ad36"
+    }
+  ],
+  "links": [
+    {
+      "source": 0,
+      "receiver": 13
+    },
+    {
+      "source": 2,
+      "receiver": 8
+    },
+    {
+      "source": 3,
+      "receiver": 10
+    },
+    {
+      "source": 4,
+      "receiver": 7
+    },
+    {
+      "source": 4,
+      "receiver": 2
+    },
+    {
+      "source": 5,
+      "receiver": 11
+    },
+    {
+      "source": 6,
+      "receiver": 4
+    },
+    {
+      "source": 7,
+      "receiver": 9
+    },
+    {
+      "source": 8,
+      "receiver": 5
+    },
+    {
+      "source": 8,
+      "receiver": 3
+    },
+    {
+      "source": 9,
+      "receiver": 0
+    },
+    {
+      "source": 10,
+      "receiver": 1
+    },
+    {
+      "source": 11,
+      "receiver": 1
+    },
+    {
+      "source": 13,
+      "receiver": 8
+    }
+  ],
+  "diagram_layout": "{\"1e8ed653110c6a917a6fe09de887fd3c\":[510,360],\"fccd515632865fccf9c289552dc4d07c\":[735,780],\"fe8bd9727d28ab71bddf995dc43113a3\":[735,195],\"8416949619f7f6f70e2a45c319f41264\":[735,615],\"e012fb63c755aa5296a79e5a0660c428\":[735,105],\"f4368715e34dae4d53afe6266348f3f1\":[525,615],\"67003384847767cf53a433de5cc42b73\":[735,15],\"11aa08133e86dad220e672760b6c4016\":[510,195],\"c8994aa21e56a090617cc2d446c6933e\":[735,525],\"5206cb86cd2bcd7173a0953fc88b46ca\":[510,270],\"785f78d1bf69259f3f57494073debd33\":[735,705],\"7182b57583a1fbccef6e39628dbd603e\":[525,705],\"2b0d97f63d7b5cb4a8cb5c8ae7c13a78\":[450,15],\"d29a831d4ae80f0666c569a33781d1f5\":[510,450]}",
+  "send_to_story_enabled": true,
+  "entry_agent_guid": "67003384847767cf53a433de5cc42b73",
+  "exit_agent_guids": [
+    "fccd515632865fccf9c289552dc4d07c"
+  ],
+  "exit_agent_guid": "fccd515632865fccf9c289552dc4d07c",
+  "send_to_stories": [],
+  "form": {
+    "name": "New story for martin@tines.io Form",
+    "description": "",
+    "fields": [],
+    "visibility": "tenant",
+    "agent_guid": null,
+    "success_message": "Thank you for your submission"
+  }
+}

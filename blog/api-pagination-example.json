@@ -1,0 +1,109 @@
+{
+  "schema_version": 4,
+  "name": "API Pagination Example",
+  "description": null,
+  "guid": "a6dcb75a55fba1101ece368c23119d33",
+  "exported_at": "2022-04-26T14:13:39Z",
+  "agents": [
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get 10 Stories",
+      "disabled": false,
+      "guid": "38c35e958635c94d229a76de7d60d05a",
+      "options": {
+        "url": "https://{{ .RESOURCE.tines_domain }}/api/v1/stories?per_page=10",
+        "content_type": "json",
+        "method": "get",
+        "headers": {
+          "x-user-email": "{{ .RESOURCE.tines_api_email }}",
+          "x-user-token": "{{ .CREDENTIAL.tines_user_token }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Has More Pages",
+      "disabled": false,
+      "guid": "b830b397eaf06edb1dc6ce3992789f9a",
+      "options": {
+        "rules": [
+          {
+            "type": "!regex",
+            "path": "{{ .get_10_stories.body.meta.next_page }}",
+            "value": "^$"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Explode Stories",
+      "disabled": false,
+      "guid": "a0a6d83744c953e8c2dbb7b1b9426345",
+      "options": {
+        "mode": "explode",
+        "path": "{{.get_10_stories.body.stories}}",
+        "to": "story"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get 10 Stories",
+      "disabled": false,
+      "guid": "d67856b0210fcb7bf1864843d2fb02fa",
+      "options": {
+        "url": "{{ .get_10_stories.body.meta.next_page }}",
+        "content_type": "json",
+        "method": "get",
+        "headers": {
+          "x-user-email": "{{ .RESOURCE.tines_api_email }}",
+          "x-user-token": "{{ .CREDENTIAL.tines_user_token }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    }
+  ],
+  "diagram_notes": [],
+  "links": [
+    {
+      "source": 0,
+      "receiver": 2
+    },
+    {
+      "source": 0,
+      "receiver": 1
+    },
+    {
+      "source": 1,
+      "receiver": 3
+    },
+    {
+      "source": 3,
+      "receiver": 1
+    },
+    {
+      "source": 3,
+      "receiver": 2
+    }
+  ],
+  "diagram_layout": "{\"38c35e958635c94d229a76de7d60d05a\":[375,90],\"b830b397eaf06edb1dc6ce3992789f9a\":[450,195],\"a0a6d83744c953e8c2dbb7b1b9426345\":[375,420],\"d67856b0210fcb7bf1864843d2fb02fa\":[450,300]}",
+  "send_to_story_enabled": false,
+  "entry_agent_guid": null,
+  "exit_agent_guids": [],
+  "exit_agent_guid": null,
+  "send_to_stories": [],
+  "form": {
+    "name": "API Pagination Example Form",
+    "description": "",
+    "fields": [],
+    "visibility": "tenant",
+    "agent_guid": null,
+    "success_message": "Thank you for your submission"
+  }
+}

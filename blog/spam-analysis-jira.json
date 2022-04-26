@@ -1,0 +1,4391 @@
+{
+  "schema_version": 4,
+  "name": "Spam Analysis - Jira",
+  "description": "Phishing Story Checklist\n\nHere's some things to double check are set up to ensure this story works smoothly!\n\n*** Credentials ***\n\n- URLScan.io API Key named 'urlscan_io'\n\n- VirusTotal API Key named 'virustotal'\n\n- HybridAnalysis API Key named 'HybridAnalysisAPI'\n\n- emailrep.io API Key named 'emailrep'\n\n- IPQualityScore API Key named 'ipqualityscore'\n\n- Jira service account password named 'jira'\n\n- OAuth, JWT, or Text credential used to access the specified mailbox.\n\n\n*** Resources ***\n\n- Array Resource named 'known_good_domains' used to store domains that should not be scanned\n\n- Array Resource named 'known_good_email_domains' used to store email domains that should not be scanned\n\n- Text Resource named 'jira_domain' containing the domain of your Jira instance (e.g. tines.atlassian.net) \n\n- Text Resource named 'jira_username' containing the username of the service account used to access Jira\n\n- Text Resource named 'maxmind_account_id' containing the Maxmind Account ID",
+  "guid": "7301e524a838b76d5182f196d8e666cb",
+  "exported_at": "2022-04-26T14:13:58Z",
+  "agents": [
+    {
+      "type": "Agents::IMAPAgent",
+      "name": "Read Mail",
+      "disabled": false,
+      "guid": "7c20dd78f891314c02be790ffd56928b",
+      "options": {
+        "host": "{{.RESOURCE.imap_mail_server}}",
+        "username": "report-phishing@tines.xyz",
+        "password": "{{.CREDENTIAL.imap_password}}",
+        "ssl": true,
+        "folders": [
+          "INBOX"
+        ],
+        "conditions": {},
+        "emit_headers": "true",
+        "mark_as_read": "true",
+        "manual_time": "60"
+      },
+      "schedule": [],
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if No EML Attachment",
+      "disabled": false,
+      "guid": "5fcafc9d6a64b38a1f76f07f3b71de86",
+      "options": {
+        "rules": [
+          {
+            "type": "!regex",
+            "value": "\\.eml",
+            "path": "{% assign files = .read_mail.attachments | jsonpath: '*.filename'%}{{files}}"
+          },
+          {
+            "type": "!regex",
+            "value": "rfc822",
+            "path": "{% assign file_types = .read_mail.attachments | jsonpath: '*.content_type'%}{{file_types}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if EML Attachment",
+      "disabled": false,
+      "guid": "e4743e41ca131ee390c09a91bbd4c4cb",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "\\.eml",
+            "path": "{% assign files = .read_mail.attachments | jsonpath: '*.filename'%}{{files}}"
+          },
+          {
+            "type": "regex",
+            "value": "rfc822",
+            "path": "{% assign file_types = .read_mail.attachments | jsonpath: '*.content_type'%}{{file_types}}"
+          }
+        ],
+        "must_match": "1"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Create Issue in Jira",
+      "disabled": false,
+      "guid": "0f7a87bc2d0fbfeba11afc568b007859",
+      "options": {
+        "url": "https://{{ .RESOURCE.jira_domain }}/rest/api/2/issue",
+        "content_type": "json",
+        "method": "post",
+        "payload": {
+          "fields": {
+            "project": {
+              "key": "DEMO"
+            },
+            "issuetype": {
+              "name": "Task"
+            },
+            "description": "Subject {{.read_mail.subject}} \n\n*Body*\n{code:title=Email Body:|theme=DJango|linenumbers=true|language=html|firstline=0001|collapse=true|borderStyle=solid} \n{{.read_mail.body | replace: '<br>', '\n' | strip_html | replace: '&nbsp;', '' |regex_replace '\\n', '' | truncate: 10000, \"\n### ERROR ### This Email Body is too long to include, it has been truncated.\" }} {code} \n\n\n\n*Headers*\n{code:json} {{.read_mail.headers | neat_json  }} {code}\n\n*Attachments:* {% if read_mail.attachments.first.filename %}\n{% for attachment in read_mail.attachments %}{{ attachment.filename }}, {{ attachment.sizeinbytes }} bytes\n{% endfor %}{% else %}No attachments identified{% endif %}\n\nTo track progress in Tines click [here|{% story_run_link %}]",
+            "summary": "Email Reported by {{.add_reporter.reporter | default: .read_mail.from}} with the subject {{.read_mail.subject}}"
+          }
+        },
+        "basic_auth": [
+          "{{.RESOURCE.jira_username}}",
+          "{{.CREDENTIAL.jira }}"
+        ],
+        "manual_time": "600"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::WebhookAgent",
+      "name": "Receive EML File",
+      "disabled": false,
+      "guid": "79728187dc9174f1f70b48ddc090e29e",
+      "options": {
+        "secret": "0f5ef11fe34d5836a2b5feded2f19952",
+        "verbs": "get,post",
+        "path": "99f5e6a51a6e4fb467543361e0ae19a0"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Read Mail",
+      "disabled": false,
+      "guid": "644be845ef00e13e3ee20d5fd1618c4a",
+      "options": {
+        "mode": "message_only",
+        "payload": "{{.receive_eml_file.body.upload_eml_file.contents | base64_decode | eml_parse | as_object}}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "o365 Get Mails",
+      "disabled": false,
+      "guid": "5b55fb4f531dfb5b10f16068f753eff0",
+      "options": {
+        "url": "https://graph.microsoft.com/v1.0/users/{{.RESOURCE.o365_mail_account}}/messages?$filter=isRead ne true",
+        "method": "get",
+        "headers": {
+          "Authorization": "Bearer {{.CREDENTIAL.o365_graph_mail_actions}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Explode Mail Array",
+      "disabled": false,
+      "guid": "7bcdec387efc05256f01b5a34d805d6f",
+      "options": {
+        "mode": "explode",
+        "path": "{{.o365_get_mails.body.value}}",
+        "to": "individual_mail"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get Individual Email",
+      "disabled": false,
+      "guid": "7e04b2fd0b75bef4a4c8bd18346d2402",
+      "options": {
+        "url": "https://graph.microsoft.com/v1.0/users/{{.RESOURCE.o365_mail_account}}/messages/{{.explode_mail_array.individual_mail.id}}/$value",
+        "method": "get",
+        "headers": {
+          "Authorization": "Bearer {{.CREDENTIAL.o365_graph_mail_actions}}"
+        },
+        "log_error_on_status": []
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Mark Email as Read",
+      "disabled": false,
+      "guid": "6c95147466bc684a86b447c06023e6c7",
+      "options": {
+        "url": "https://graph.microsoft.com/v1.0/users/{{.RESOURCE.o365_mail_account}}/messages/{{.explode_mail_array.individual_mail.id}}",
+        "method": "patch",
+        "content_type": "json",
+        "payload": {
+          "isRead": "True"
+        },
+        "headers": {
+          "Authorization": "Bearer {{.CREDENTIAL.o365_graph_mail_actions}}"
+        },
+        "log_error_on_status": []
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Additional Mails",
+      "disabled": false,
+      "guid": "a6fb13b57ab88745e8c0eea428f3c662",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "https://",
+            "path": "{{.o365_get_mails.body.['@odata.nextLink']}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "o365 Get Mails",
+      "disabled": false,
+      "guid": "5f3fed3332e7aa5edc5024604efc27a5",
+      "options": {
+        "url": "{{.o365_get_mails.body.['@odata.nextLink']}}",
+        "method": "get",
+        "headers": {
+          "Authorization": "Bearer {{.CREDENTIAL.o365_graph_mail_actions}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Read Mail",
+      "disabled": false,
+      "guid": "216f035ed8aa0d7ca8336e2574921c03",
+      "options": {
+        "mode": "message_only",
+        "payload": "{{.get_individual_email.body | eml_parse | as_object}}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Add Reporter",
+      "disabled": false,
+      "guid": "566b9f9b9b0f6399648b2081ce6fc325",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "reporter": "{{.read_mail.from}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Explode Attachments",
+      "disabled": false,
+      "guid": "9e034863667e12285d9af948dccdd5da",
+      "options": {
+        "mode": "explode",
+        "path": "{{.read_mail.attachments}}",
+        "to": "individual_attachment"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if EML",
+      "disabled": false,
+      "guid": "dc8e9876f676ebc86851040f19f6f148",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": ".eml",
+            "path": "{{.explode_attachments.individual_attachment.filename}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Read Mail",
+      "disabled": false,
+      "guid": "aec84a5e31014a4d5fd4469817ef081b",
+      "options": {
+        "mode": "message_only",
+        "payload": "{{.explode_attachments.individual_attachment.base64encodedcontents  | base64url_decode | eml_parse | as_object }}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Analyze Headers",
+      "disabled": false,
+      "guid": "8e2caecb6017055767f31a76e4bf7838",
+      "options": {
+        "story": "{{ .STORY.sts_analyze_headers }}",
+        "payload": {
+          "headers": "{{.read_mail.headers | as_object}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Check for URLs",
+      "disabled": false,
+      "guid": "bf438edb3b3e6679b12337fc7811c67c",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "path": "{{.read_mail.body}}",
+            "value": "[A-Za-z]+:\\/\\/[A-Za-z0-9\\-_]+\\.[A-Za-z0-9\\-_:%&;\\?\\#\\/.=]+"
+          }
+        ],
+        "emit_no_match": "true"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if No URLs",
+      "disabled": false,
+      "guid": "bc54e644c1d371ecd1a8b4498279b4ca",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "false",
+            "path": "{{ .check_for_urls.rule_matched}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if URLs",
+      "disabled": false,
+      "guid": "98c3546419d4464903054eb3c43c5170",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "true",
+            "path": "{{ .check_for_urls.rule_matched}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Extract URLs",
+      "disabled": false,
+      "guid": "f0870b5204cf8447df57f9a032136688",
+      "options": {
+        "mode": "extract",
+        "matchers": [
+          {
+            "path": "{{.read_mail.body}}",
+            "regexp": "[A-Za-z]+:\\/\\/[A-Za-z0-9\\-_]+\\.[A-Za-z0-9\\-_:%&;\\?\\#\\/.=]+",
+            "to": "urls"
+          }
+        ]
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Explode URLs",
+      "disabled": false,
+      "guid": "f884e5df2368eef01cea3800401c7c45",
+      "options": {
+        "mode": "explode",
+        "path": "{{.extract_urls.urls | uniq | as_object}}",
+        "to": "individual_url"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Analyze URL",
+      "disabled": false,
+      "guid": "b65c6b2239b2faae31c804603146bb9d",
+      "options": {
+        "story": "{{ .STORY.sts_analyze_url_in_urlscan }}",
+        "payload": {
+          "url": "{{.explode_urls.individual_url}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Analyze URL in VirusTotal",
+      "disabled": false,
+      "guid": "120ad02de40e5cabdc7a6243e1793274",
+      "options": {
+        "story": "{{ .STORY.sts_analyze_url_in_virustotal }}",
+        "payload": {
+          "url": "{{.explode_urls.individual_url}}",
+          "submit_if_not_found": "false"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Implode URL Array",
+      "disabled": false,
+      "guid": "6215fac350a3f687b49c6e9f07f195f6",
+      "options": {
+        "mode": "implode",
+        "guid_path": "{{.explode_urls.guid}}",
+        "size_path": "{{.explode_urls.size}}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Results",
+      "disabled": false,
+      "guid": "3d0f2470d9acd9a69748d8f63efee3d8",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "all_results": "{% capture all_results %}{% for result in .implode_url_array %}\n{% if result.analyze_url.malicious == 'true' or result.analyze_url_in_virustotal.malicious == 'true'%}\ntrue\n{% else %}\nfalse\n{% endif %}\n{% endfor %}{% endcapture %}{{all_results}}",
+          "any_malicious": "{% if all_results contains 'true' %}true{% else %}false{% endif %}",
+          "total_analyzed": "{{.implode_url_array.size}}",
+          "raw": "{{.implode_url_array | as_object}}",
+          "type": "url"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Results",
+      "disabled": false,
+      "guid": "cca555e4dfe6e2b6e393b4f474e1fcfa",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "all_results": "false",
+          "any_malicious": "false",
+          "total_analyzed": "0",
+          "type": "url"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Check for Attachments",
+      "disabled": false,
+      "guid": "91b569f21dd78e1af732035786e1efa8",
+      "options": {
+        "rules": [
+          {
+            "type": "field>=value",
+            "path": "{{.read_mail.attachments | size }}",
+            "value": "1"
+          }
+        ],
+        "emit_no_match": "true"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if No Attachments",
+      "disabled": false,
+      "guid": "3bbbda5a144ab65420816a5ce35a7635",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "false",
+            "path": "{{.check_for_attachments.rule_matched}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Attachments Found",
+      "disabled": false,
+      "guid": "04c4798f943bc78f4daf86aae0f8c775",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "true",
+            "path": "{{.check_for_attachments.rule_matched}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Explode Attachments",
+      "disabled": false,
+      "guid": "623f641ad8370cf54b2e9a42f1460d82",
+      "options": {
+        "mode": "explode",
+        "path": "{{.read_mail.attachments}}",
+        "to": "individual_attachment"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Analyze Attachment in VirusTotal",
+      "disabled": false,
+      "guid": "889b4664d87c57946af81f83568ab8f4",
+      "options": {
+        "story": "{{ .STORY.sts_analyse_file_in_virustotal }}",
+        "payload": {
+          "hash": "{{.explode_attachments.individual_attachment.sha256}}",
+          "filename": "{{.explode_attachments.individual_attachment.filename}}",
+          "contents": "{{.explode_attachments.individual_attachment.base64encodedcontents}}",
+          "submit_if_not_found": "false"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Analyze Attachment",
+      "disabled": false,
+      "guid": "4e4b80e3ed5afe2ccf8c03404cb2bed1",
+      "options": {
+        "story": "{{ .STORY.sts_analyze_file_in_hybridanalysis }}",
+        "payload": {
+          "hash": "{{.explode_attachments.individual_attachment.sha256}}",
+          "filename": "{{.explode_attachments.individual_attachment.filename}}",
+          "contents": "{{.explode_attachments.individual_attachment.base64encodedcontents}}",
+          "submit_if_not_found": "false"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Implode Attachments",
+      "disabled": false,
+      "guid": "44e4881b2e1739bbbdae0d42f44cf0a7",
+      "options": {
+        "mode": "implode",
+        "guid_path": "{{.explode_attachments.guid }}",
+        "size_path": "{{.explode_attachments.size }}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Results",
+      "disabled": false,
+      "guid": "c75fd4b062e4068e286b624548c55a43",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "all_results": "{% capture all_results %}{% for result in .implode_url_array %}\n{% if result.analyze_url.malicious == 'true' or result.analyze_url_in_virustotal.malicious == 'true'%}\ntrue\n{% else %}\nfalse\n{% endif %}\n{% endfor %}{% endcapture %}{{all_results}}",
+          "any_malicious": "{% if all_results contains 'true' %}true{% else %}false{% endif %}",
+          "total_analyzed": "{{.implode_url_array.size}}",
+          "raw": "{{.implode_attachments | as_object}}",
+          "type": "attachment"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Results",
+      "disabled": false,
+      "guid": "ee8c1bc6b6a9f8835a048526191f012a",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "all_results": "false",
+          "any_malicious": "false",
+          "total_analyzed": "0",
+          "type": "attachment"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Analyze Sender",
+      "disabled": false,
+      "guid": "35f130fec37240cec66540d7414818db",
+      "options": {
+        "story": "{{ .STORY.sts_analyze_email_address }}",
+        "payload": {
+          "email": "{{.read_mail.from}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if No Emails in Body",
+      "disabled": false,
+      "guid": "4dabea466b556f2ff3a41f41fedbb60d",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "false",
+            "path": "{{ .check_for_emails_in_body.rule_matched }}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Check for Emails in Body",
+      "disabled": false,
+      "guid": "b30b9e16836ea91a73c1b4e59bf8cc63",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "path": "{{.read_mail.body }}",
+            "value": "(?:[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*|\"(?:[\\x01-\\x08\\x0b\\x0c\\x0e-\\x1f\\x21\\x23-\\x5b\\x5d-\\x7f]|\\\\[\\x01-\\x09\\x0b\\x0c\\x0e-\\x7f])*\")@(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?|\\[(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?|[a-z0-9-]*[a-z0-9]:(?:[\\x01-\\x08\\x0b\\x0c\\x0e-\\x1f\\x21-\\x5a\\x53-\\x7f]|\\\\[\\x01-\\x09\\x0b\\x0c\\x0e-\\x7f])+)\\])"
+          }
+        ],
+        "emit_no_match": "true"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Emails Exist",
+      "disabled": false,
+      "guid": "473bdf93b53f3dd9573aad6c08a824f4",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "true",
+            "path": "{{ .check_for_emails_in_body.rule_matched }}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Results",
+      "disabled": false,
+      "guid": "bbc01af4f9757c142511ad5a9d45e405",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "any_malicious": "{{.analyze_sender.malicious }}",
+          "total_analyzed": "1",
+          "type": "sender",
+          "raw": "{{.analyze_sender | as_object}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Extract Emails",
+      "disabled": false,
+      "guid": "a2b6eb75e26f6524a5a1bae1688314f1",
+      "options": {
+        "mode": "extract",
+        "matchers": [
+          {
+            "path": "{{.read_mail.body }}",
+            "regexp": "(?:[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*|\"(?:[\\x01-\\x08\\x0b\\x0c\\x0e-\\x1f\\x21\\x23-\\x5b\\x5d-\\x7f]|\\\\[\\x01-\\x09\\x0b\\x0c\\x0e-\\x7f])*\")@(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?|\\[(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?|[a-z0-9-]*[a-z0-9]:(?:[\\x01-\\x08\\x0b\\x0c\\x0e-\\x1f\\x21-\\x5a\\x53-\\x7f]|\\\\[\\x01-\\x09\\x0b\\x0c\\x0e-\\x7f])+)\\])",
+            "to": "emails"
+          }
+        ]
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Explode Email Array",
+      "disabled": false,
+      "guid": "b10258cfa72d84aae9ed3b00fe1a3809",
+      "options": {
+        "mode": "explode",
+        "path": "{{.extract_emails.emails | uniq | as_object }}",
+        "to": "individual_email"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Analyze Email",
+      "disabled": false,
+      "guid": "ff342a671c3a5210478bbaaaac14a119",
+      "options": {
+        "story": "{{ .STORY.sts_analyze_email_address }}",
+        "payload": {
+          "email": "{{.explode_email_array.individual_email}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Implode Emails",
+      "disabled": false,
+      "guid": "8a965a7ed8269564a743dafe45b2c0af",
+      "options": {
+        "mode": "implode",
+        "guid_path": "{{.explode_email_array.guid }}",
+        "size_path": "{{.explode_email_array.size }}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Results",
+      "disabled": false,
+      "guid": "8753f96ae5e6eeb7892aa28f59dcc817",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "all_results": "{% capture all_results %}{% for result in .implode_emails %}\n{% if result.analyze_email.malicious == 'true' %}\ntrue\n{% else %}\nfalse\n{% endif %}\n{% endfor %}{% endcapture %}{{all_results}}",
+          "any_malicious": "{% if all_results contains 'true' %}true{% else %}false{% endif %}",
+          "total_analyzed": "{{.implode_emails.size}}",
+          "raw": "{{.implode_emails | as_object}}",
+          "type": "email"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Results",
+      "disabled": false,
+      "guid": "132c9df1d2b023240797c1cb150bef06",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "all_results": "",
+          "any_malicious": "false",
+          "total_analyzed": "0",
+          "type": "email"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Implode Analysis",
+      "disabled": false,
+      "guid": "a3b5f5800adda78a99639d22da1cff04",
+      "options": {
+        "mode": "implode",
+        "guid_path": "{{.read_mail.message_id }}",
+        "size_path": "4"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Jira Content",
+      "disabled": false,
+      "guid": "76bc7a2d17fd294712d8c9925dc3ccf8",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "summary": "[Tines Event Link|{% story_run_link %}]\n[Click here to contain this device in Crowdstrike|{% prompt contain %}]\n ---- {% assign all_results = .implode_analysis | jsonpath: '*.build_results.any_malicious' %}\n*Overall Classification:* {% if all_results contains \"true\" %}{color:red} *❌ MALICIOUS* {color}{% else %}{color:green} *✅ Not Malicious* {color}{% endif %}\n\n----\n\nh2.{color:teal} (*b) +Analysis results for this email can be found below+ (*b) {color}\n",
+          "urls": "{% assign url_results = .implode_analysis | where: \"build_results.type\", 'url' | map: 'build_results'%}\n\n*URL Analysis Results:* \n{% if url_results.first.total_analyzed == 0 %}No URLs found in this mail{% else %}\n||*URL*||*URLScan Verdict*||*Analysis Date*||*VirusTotal Verdict*||*Response Actions*||{% for url in url_results.first.raw %}\n|{{url.explode_urls.individual_url | regex_replace: 'https?://', 'hxxps?//' | replace: '.', '[.]'}} |[{% if url.analyze_url.malicious == 'true'%}❌ Malicious{% else %}✅ Not Malicious{% endif %}|{{url.analyze_url.analysis_link | default: 'https://urlscan.io'}}] |{{url.analyze_url.analysis_date}} |[{% if url.analyze_url_in_virustotal.malicious == 'true'%}❌ Malicious{% else %}✅ Not Malicious{% endif %}|{{url.analyze_url_in_virustotal.analysis_link | default: 'https://virustotal.com'}}] |[Block Domains|https://tines.io] |{% endfor %}\n\n{% endif %}",
+          "attachments": "{% assign attachment_results = .implode_analysis | where: \"build_results.type\", 'attachment' | map: 'build_results'%}\n\n*Attachment Results:* \n{% if attachment_results.first.total_analyzed == 0 %}No Results Found{% else %}\n||*File Name*||*Hash*||*HybridAnalysis Verdict*||*VirusTotal Verdict*||*New*||*Response Actions*||{% for attachment in attachment_results.first.raw %}\n|{{attachment.explode_attachments.individual_attachment.filename}}|{{.attachment.explode_attachments.individual_attachment.sha256}}|[{% if attachment.analyze_attachment.malicious == 'true'%}❌ Malicious{% else %}✅ Not Malicious{% endif %}|{{attachment.analyze_attachment.analysis_link | default: 'https://hybridanalysis.com'}}] |[{% if attachment.analyze_attachment_in_virustotal.malicious == 'true'%}❌ Malicious{% else %}✅ Not Malicious{% endif %}|{{attachment.analyze_attachment_in_virustotal.analysis_link | default: 'https://virustotal.com'}}] |{{attachment.analyze_attachment.new }}  |[Ban Hash|https://tines.io] |{% endfor %}\n{% endif %}",
+          "body_emails": "{% assign email_results = .implode_analysis | where: \"build_results.type\", 'email' | map: 'build_results'%}\n\n*Email Analysis Results:* \n{% if email_results.build_results.total_analyzed == 0 %}No email addresses found in the mail body.{% else %}\n||*Email Address*||*Malicious*||*CEO Fraud*||*Blacklisted*||*Suspicious*||*Disposable Email*||*Domain Age*||{% for address in email_results.first.raw %}\n|{{address.explode_email_array.individual_email}} |{% if .address.analyze_email.malicious == 'true' %}❌ Malicious{% else %}✅ Not Malicious{% endif %} |{{address.analyze_email.ceo_fraud}} |{{address.analyze_email.email_blacklisted}} |{{address.analyze_email.suspicious_email}} |{{address.analyze_email.disposable_email}} |{{address.analyze_email.email_domain_age}} |{% endfor %}\n{% endif %}",
+          "sender_email": "{% assign sender_results = .implode_analysis | where: \"build_results.type\", 'sender' | map: 'build_results'%}\n\n*Sender Analysis Results:*\n||*Email Address*||*Malicious*||*CEO Fraud*||*Blacklisted*||*Suspicious*||*Disposable Email*||*Domain Age*||\n|{{.sender_results.first.raw.email_address}} |{% if .sender_results.first.raw.malicious == true %}❌ Malicious{% else %}✅ Not Malicious{% endif %} |{{.sender_results.first.raw.ceo_fraud}} |{{.sender_results.first.raw.email_blacklisted}} |{{.sender_results.first.raw.suspicious_email}} |{{.sender_results.first.raw.disposable_email}} |{{.sender_results.first.raw.email_domain_age}} |",
+          "headers": "{% if analyze_headers %}*Header Analysis Results*:\n||*DMARC*||*SPF*||*DKIM*||*IP*||*ASN*||*IP Location*||*Recent Spam*||*IP Reputation*||\n |{{.analyze_headers.dmarc}}|{{.analyze_headers.spf}}|{{.analyze_headers.dkim}}|{{.analyze_headers.initial_ip}}|{{.analyze_headers.organization}}|{{.analyze_headers.city}},{{.analyze_headers.country}}|{{.analyze_headers.recent_spam_activity}}|{{.analyze_headers.ip_sender_reputation}}|{% endif %}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Update jira with analysis",
+      "disabled": false,
+      "guid": "76e31f55e8090b31d725433e4e7281c9",
+      "options": {
+        "url": "https://{{ .RESOURCE.jira_domain }}/rest/api/2/issue/{{.create_issue_in_jira.body.id}}/",
+        "content_type": "json",
+        "method": "put",
+        "basic_auth": [
+          "{{ .RESOURCE.jira_username }}",
+          "{{ .CREDENTIAL.jira }}"
+        ],
+        "payload": {
+          "fields": {
+            "description": "{{.build_jira_content.summary}}\n\n{{.get_jira_issue.body.fields.description}}\n\n{{.build_jira_content.headers}}\n\n{{.build_jira_content.urls }}\n\n{{.build_jira_content.attachments }}\n\n{{.build_jira_content.sender_email}}\n\n{{.build_jira_content.body_emails }}"
+          }
+        },
+        "manual_time": "600"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Prompt Response",
+      "disabled": false,
+      "guid": "b092a45dd1775952050a35590ceae882",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": ".",
+            "path": "{{.build_jira_content.prompt }}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Update Case",
+      "disabled": false,
+      "guid": "39cd583465abca369bf9a4c0e8742053",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "path": "{{.build_jira_content.prompt }}",
+            "value": "^$"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get Jira Issue",
+      "disabled": false,
+      "guid": "fee2ab353f068ba1db52a48dbb0c0e55",
+      "options": {
+        "url": "https://{{ .RESOURCE.jira_domain }}/rest/api/2/issue/{{.create_issue_in_jira.body.id }}/",
+        "content_type": "json",
+        "method": "get",
+        "basic_auth": [
+          "{{ .RESOURCE.jira_username }}",
+          "{{ .CREDENTIAL.jira }}"
+        ],
+        "retry_on_status": [
+          "400-499"
+        ]
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Upload Attachment to Jira",
+      "disabled": false,
+      "guid": "af9ad26f9a8b3b71fce25dbfecea40a7",
+      "options": {
+        "url": "https://{{ .RESOURCE.jira_domain }}/rest/api/2/issue/{{.create_issue_in_jira.body.id }}/attachments",
+        "content_type": "data",
+        "method": "post",
+        "basic_auth": [
+          "{{ .RESOURCE.jira_username }}",
+          "{{ .CREDENTIAL.jira }}"
+        ],
+        "payload": {
+          "file": {
+            "contents": "{{.analyze_url.screenshot.contents | base64_decode}}",
+            "filename": "{{.analyze_url.url | replace: '/', '_' }}"
+          }
+        },
+        "headers": {
+          "X-Atlassian-Token": "no-check"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get emails",
+      "disabled": false,
+      "guid": "7475f724a989f69f2dc2ae136ad935e4",
+      "options": {
+        "url": "https://www.googleapis.com/gmail/v1/users/report-phishing@tines.io/messages",
+        "content_type": "json",
+        "method": "get",
+        "payload": {
+          "q": "in:inbox after:{{ \"now\" | date: \"%s\" | minus: 480 }}"
+        },
+        "headers": {
+          "Authorization": "Bearer {{.CREDENTIAL.gmail_oauth }}"
+        }
+      },
+      "schedule": [],
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Explode emails",
+      "disabled": false,
+      "guid": "e21ec2873bb714dcc263fa393fddceaf",
+      "options": {
+        "mode": "explode",
+        "path": "{{.get_emails.body.messages}}",
+        "to": "email"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Dedupe Emails",
+      "disabled": false,
+      "guid": "371c2ad8b92975ee399b93a5ed007559",
+      "options": {
+        "mode": "deduplicate",
+        "lookback": "100",
+        "path": "{{.explode_emails.email.id}}{{.get_emails.message_id}}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get email by id",
+      "disabled": false,
+      "guid": "bf73603eb1d6b5a2ab33fe3c85396bdd",
+      "options": {
+        "url": "https://www.googleapis.com/gmail/v1/users/report-phishing@tines.io/messages/{{.explode_emails.email.id}}",
+        "method": "get",
+        "headers": {
+          "Authorization": "Bearer {{.CREDENTIAL.gmail_oauth }}"
+        },
+        "payload": {
+          "format": "raw"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Read Mail",
+      "disabled": false,
+      "guid": "2926bf85a1317b92235dbc6ba2d6d3ba",
+      "options": {
+        "mode": "message_only",
+        "payload": "{{.get_email_by_id.body.raw | base64url_decode | eml_parse | as_object }}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Add Reporter",
+      "disabled": false,
+      "guid": "41f4baa4897e0295f86514f4b549b607",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "reporter": "{{.receive_eml_file.body.reported_by }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Determine if malicious",
+      "disabled": false,
+      "guid": "f76dca9bad65d558bfb12c9270be4212",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "all_results": "{% assign all_results = .implode_analysis | jsonpath: '*.build_results.any_malicious' %}{{all_results}}",
+          "any_malicious": "{% if all_results contains 'true' %}true{% else %}false{% endif %}",
+          "malicious_url": "{{.implode_analysis | where: 'build_results.type', 'url' | map: 'build_results.any_malicious' }}",
+          "malicious_attachment": "{{.implode_analysis | where: 'build_results.type', 'attachment' | map: 'build_results.any_malicious' }}",
+          "malicious_sender": "{{.implode_analysis | where: 'build_results.type', 'sender' | map: 'build_results.any_malicious' }}",
+          "malicious_email": "{{.implode_analysis | where: 'build_results.type', 'email' | map: 'build_results.any_malicious' }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Malicious Content Found",
+      "disabled": false,
+      "guid": "0db9cfca9aa01f0188cedd59d6b28ac7",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "true",
+            "path": "{{.determine_if_malicious.any_malicious}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Malicious Content Not Found",
+      "disabled": false,
+      "guid": "6b5e441575af4dae33e3c83a3e85ee16",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "false",
+            "path": "{{.determine_if_malicious.any_malicious }}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EmailAgent",
+      "name": "Reply to Reporter",
+      "disabled": false,
+      "guid": "53a9aee479813abe1699cf38112ad9ec",
+      "options": {
+        "recipients": [
+          "{{.add_reporter.reporter | default: .read_mail.from}}"
+        ],
+        "subject": "Thank you for reporting",
+        "body": "A real email body could go here"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EmailAgent",
+      "name": "Reply to Reporter",
+      "disabled": false,
+      "guid": "fc88c3d1caaa62b919f8c5bb84ef8be9",
+      "options": {
+        "recipients": [
+          "{{.add_reporter.reporter | default: .read_mail.from}}"
+        ],
+        "subject": "Example email from Tines",
+        "body": "A real email body could go here"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    }
+  ],
+  "diagram_notes": [
+    {
+      "content": "# IMAP Action\n\nThe IMAP action will connect to a mailbox where the mailserver is configured to have IMAP enabled.\n\nEnter the mailserver, the username and the password to connect and begin reading mails.\n\nThe first time this Action is run, the mailbox state will be recorded and any future mails will be read into Tines on subsequent Action queries.",
+      "position": [
+        -720.0,
+        -465.0
+      ],
+      "guid": "aaebe84b0b9d0b8d8685d7033aa60eab"
+    },
+    {
+      "content": "# EML Handling\n\nSome users or report phish buttons will forward the suspicious email as a .eml attachment.\n\nIn these cases, we want to identify these attachments and analyze this eml file including email headers.",
+      "position": [
+        45.0,
+        -150.0
+      ],
+      "guid": "0b0ed98fab93d0df68a38c34d641e7b8"
+    },
+    {
+      "content": "# Submitting by Form\n\nThis story is also able to receive eml files through the Tines Form. \nAny submitted EMLs will be received by this Webhook Action and will be processed as normal.",
+      "position": [
+        285.0,
+        120.0
+      ],
+      "guid": "e0b75cac33a27d01a94b5fef1202535f"
+    },
+    {
+      "content": "# Creating Incident Ticket\n\nBefore any email content is analyzed we can create an issue in the security case management system.\nThis will contain basic mail info such as subject, body, and headers.",
+      "position": [
+        -810.0,
+        255.0
+      ],
+      "guid": "484a0ad6a3f9fdd1af6a7580213a6404"
+    },
+    {
+      "content": "# Analyzing Sender\n\nTo check the reputation of the sender of the suspicious email it is submitted to a Tines Sub-Story which will analyze the email address and return the results to this story.",
+      "position": [
+        -60.0,
+        525.0
+      ],
+      "guid": "0aaa6efd96db2fa5c7fa9f0f88b0faa8"
+    },
+    {
+      "content": "# Analyzing URLs\n\nAny URLs found in the body of the email are identified and extracted.\n\nWe're then exploding the array of extracted URLs so that we can look at these URLs individually.\n\nEach URL will be analyzed by URLScan and VirusTotal. \nURL screenshots will be uploaded to Jira to provide extra context.\n",
+      "position": [
+        795.0,
+        510.0
+      ],
+      "guid": "40f273b820166c5944b942e1cce0bc65"
+    },
+    {
+      "content": "# Imploding and Building Results\n\nThe Implode Action will wait until all URLs have been analyzed and results returned. It will then merge these results into one event which will be available later.\n\nBuild Results will summarise the results of URL analysis and indicate whether any of the URLs were malicious, and how many URLs were analyzed in total.",
+      "position": [
+        795.0,
+        870.0
+      ],
+      "guid": "c70b4688cc7d5dd45cd6e64bf6f443ae"
+    },
+    {
+      "content": "# Analyzing Attachments\n\nAny attachments found in the reported email will be analyzed in this flow.\n\nEach attachment will be analyzed individually in VirusTotal and HybridAnalysis. When set to 'true', the 'submit_if_not_found' field will upload the file to the scan engine if it has not been seen before. If set to 'false' or removed completely, it will not be submitted and the story will only pull back existing results.",
+      "position": [
+        -990.0,
+        495.0
+      ],
+      "guid": "c835736158a67535968dd24755273727"
+    },
+    {
+      "content": "# Imploding and Building Results\n\nThe Implode Action will wait until all attachments have been analyzed and results returned. It will then merge these results into one event which will be available later.\n\nBuild Results will summarise the results of attachment analysis and indicate whether any of the URLs were malicious, and how many attachments were analyzed in total.",
+      "position": [
+        -990.0,
+        810.0
+      ],
+      "guid": "aea7e18558c5ec3141aa7c9de4d13df9"
+    },
+    {
+      "content": "# Analyzing Emails\n\nIn cases where the internal users reports the email by forwarding it inline, rather than as an attachment, we will want to check the body for any email addresses found, and check the reputation of these individually.",
+      "position": [
+        -1845.0,
+        510.0
+      ],
+      "guid": "de955e9162955f9fed48d3471c00905e"
+    },
+    {
+      "content": "# Imploding and Building Results\n\nThe Implode Action will wait until all email addresses have been analyzed and results returned. It will then merge these results into one event which will be available later.\n\nBuild Results will summarise the results of email address analysis and indicate whether any of the URLs were malicious, and how many email addresses were analyzed in total.",
+      "position": [
+        -1845.0,
+        825.0
+      ],
+      "guid": "d0c96001397a947eb373e58e63e932df"
+    },
+    {
+      "content": "# Tying Everything Together\n\nThis Implode Action will wait for all previous analysis to complete, and bring everything together in one event so we can prepare the results.",
+      "position": [
+        -285.0,
+        1050.0
+      ],
+      "guid": "d84bc76c0e01c4e10c38aab6f858daff"
+    },
+    {
+      "content": "# Presenting the Results\n\nIn the Build Jira Content Action we are going to build the Jira formatted content that the analyst will actually review.\nThe 'assign' block in this action is looking in the event output from Implode Analysis for the relevant analysis 'type'; URL, Attachment, Email, or Sender.\nAny additions, or updates needed in the Jira Incident can be modified in the Build Jira Content Action.\n",
+      "position": [
+        -765.0,
+        1125.0
+      ],
+      "guid": "22aedc29a7749d1295efb24a5253b1f1"
+    },
+    {
+      "content": "# Handling Prompts\n\nWe are adding a couple of Trigger Actions here to handle Prompt Responses. If there is a Prompt included in the Jira ticket - for example to Contain the Device in Crowdstrike - then these Actions will route the response to the right place.",
+      "position": [
+        -45.0,
+        1200.0
+      ],
+      "guid": "be6d389964684c9fa45178badd91deea"
+    },
+    {
+      "content": "# Updating Jira\n\nFirst we're getting the Jira ticket content. We don't want to overwrite any information added to the case by an analyst while this Story was running, so we are updating the Jira case to include:\n\n- An overall verdict on the mail\n- The initial case description including mail body and headers\n- Attachment, URL, Sender and Email analysis\n",
+      "position": [
+        -135.0,
+        1410.0
+      ],
+      "guid": "601b07c134cad8ea61cd704a674a9b75"
+    },
+    {
+      "content": "# Reading Mails with o365\n\nThe first Action here will connect to the Microsoft Graph API and retrieve a list of all unread mails.\n\n\n\nWe're including a pagination loop here will repeat the 'Get Mail' query if there are more available.",
+      "position": [
+        -1740.0,
+        -795.0
+      ],
+      "guid": "d0fc5c63fdc520522402a9c98559bc29"
+    },
+    {
+      "content": "# Parsing the Mail\n\nThe mails come through as an Array, and using the Explode Action allows us to look at these individually\n\nNext, we're marking the mail as read so we only process it once.\n'Get Individual Email' is using the Email ID from previous events to retrieve the Raw email which will include extra information like the mail headers.\nLastly, this raw email content is being parse into a regular email structure.\n\n ",
+      "position": [
+        -1215.0,
+        -480.0
+      ],
+      "guid": "0e6654e6c7fcefce1b0f3fc3d8b216c6"
+    },
+    {
+      "content": "# Reading Mails with GSuite\n\nThe first Action here will connect to the GMail API and retrieve a list of all mails received in the past 8 minutes or so. This Action should be scheduled to run every 5 minutes or so. The overlap between the schedule time, and the lookback time will ensure a mail does not get missed.\n\nThis Action uses an OAuth Token belonging to the Mailbox we're reading. This can also be a Service Account JWT Token, if necessary.",
+      "position": [
+        60.0,
+        -735.0
+      ],
+      "guid": "d1de6d0bb7d7abbb6d66b7bd8db24e80"
+    },
+    {
+      "content": "# Parsing the Mail\n\nThe array of email IDs is being exploded into individual events so we can handle each mail by itself.\n\nThe Dedup Action will ensure that each mail is only examined once.\n\nNext, using the original mail ID we can get the raw Base64Encoded Email Body, which we will then parse into the regular email format.\n",
+      "position": [
+        555.0,
+        -480.0
+      ],
+      "guid": "f1c617690ff394018fa417add2767d0e"
+    },
+    {
+      "content": "# TODO: we need to also reply to the sender\n",
+      "position": [
+        -1170.0,
+        1560.0
+      ],
+      "guid": "916cb0177a26ba3da6a76c71353368f7"
+    }
+  ],
+  "links": [
+    {
+      "source": 0,
+      "receiver": 2
+    },
+    {
+      "source": 0,
+      "receiver": 1
+    },
+    {
+      "source": 1,
+      "receiver": 3
+    },
+    {
+      "source": 2,
+      "receiver": 13
+    },
+    {
+      "source": 3,
+      "receiver": 39
+    },
+    {
+      "source": 3,
+      "receiver": 37
+    },
+    {
+      "source": 3,
+      "receiver": 18
+    },
+    {
+      "source": 3,
+      "receiver": 28
+    },
+    {
+      "source": 4,
+      "receiver": 60
+    },
+    {
+      "source": 5,
+      "receiver": 17
+    },
+    {
+      "source": 6,
+      "receiver": 7
+    },
+    {
+      "source": 6,
+      "receiver": 10
+    },
+    {
+      "source": 7,
+      "receiver": 9
+    },
+    {
+      "source": 7,
+      "receiver": 8
+    },
+    {
+      "source": 8,
+      "receiver": 12
+    },
+    {
+      "source": 10,
+      "receiver": 11
+    },
+    {
+      "source": 11,
+      "receiver": 7
+    },
+    {
+      "source": 11,
+      "receiver": 10
+    },
+    {
+      "source": 13,
+      "receiver": 14
+    },
+    {
+      "source": 14,
+      "receiver": 15
+    },
+    {
+      "source": 15,
+      "receiver": 16
+    },
+    {
+      "source": 16,
+      "receiver": 17
+    },
+    {
+      "source": 17,
+      "receiver": 3
+    },
+    {
+      "source": 18,
+      "receiver": 20
+    },
+    {
+      "source": 18,
+      "receiver": 19
+    },
+    {
+      "source": 19,
+      "receiver": 27
+    },
+    {
+      "source": 20,
+      "receiver": 21
+    },
+    {
+      "source": 21,
+      "receiver": 22
+    },
+    {
+      "source": 22,
+      "receiver": 23
+    },
+    {
+      "source": 23,
+      "receiver": 54
+    },
+    {
+      "source": 23,
+      "receiver": 24
+    },
+    {
+      "source": 24,
+      "receiver": 25
+    },
+    {
+      "source": 25,
+      "receiver": 26
+    },
+    {
+      "source": 26,
+      "receiver": 48
+    },
+    {
+      "source": 27,
+      "receiver": 48
+    },
+    {
+      "source": 28,
+      "receiver": 30
+    },
+    {
+      "source": 28,
+      "receiver": 29
+    },
+    {
+      "source": 29,
+      "receiver": 36
+    },
+    {
+      "source": 30,
+      "receiver": 31
+    },
+    {
+      "source": 31,
+      "receiver": 32
+    },
+    {
+      "source": 32,
+      "receiver": 33
+    },
+    {
+      "source": 33,
+      "receiver": 34
+    },
+    {
+      "source": 34,
+      "receiver": 35
+    },
+    {
+      "source": 35,
+      "receiver": 48
+    },
+    {
+      "source": 36,
+      "receiver": 48
+    },
+    {
+      "source": 37,
+      "receiver": 41
+    },
+    {
+      "source": 38,
+      "receiver": 47
+    },
+    {
+      "source": 39,
+      "receiver": 40
+    },
+    {
+      "source": 39,
+      "receiver": 38
+    },
+    {
+      "source": 40,
+      "receiver": 42
+    },
+    {
+      "source": 41,
+      "receiver": 48
+    },
+    {
+      "source": 42,
+      "receiver": 43
+    },
+    {
+      "source": 43,
+      "receiver": 44
+    },
+    {
+      "source": 44,
+      "receiver": 45
+    },
+    {
+      "source": 45,
+      "receiver": 46
+    },
+    {
+      "source": 46,
+      "receiver": 48
+    },
+    {
+      "source": 47,
+      "receiver": 48
+    },
+    {
+      "source": 48,
+      "receiver": 49
+    },
+    {
+      "source": 49,
+      "receiver": 52
+    },
+    {
+      "source": 49,
+      "receiver": 51
+    },
+    {
+      "source": 50,
+      "receiver": 61
+    },
+    {
+      "source": 52,
+      "receiver": 53
+    },
+    {
+      "source": 53,
+      "receiver": 50
+    },
+    {
+      "source": 55,
+      "receiver": 56
+    },
+    {
+      "source": 56,
+      "receiver": 57
+    },
+    {
+      "source": 57,
+      "receiver": 58
+    },
+    {
+      "source": 58,
+      "receiver": 59
+    },
+    {
+      "source": 60,
+      "receiver": 5
+    },
+    {
+      "source": 61,
+      "receiver": 62
+    },
+    {
+      "source": 61,
+      "receiver": 63
+    },
+    {
+      "source": 62,
+      "receiver": 64
+    },
+    {
+      "source": 63,
+      "receiver": 65
+    }
+  ],
+  "diagram_layout": "{\"7c20dd78f891314c02be790ffd56928b\":[-300,-225],\"5fcafc9d6a64b38a1f76f07f3b71de86\":[-495,-135],\"e4743e41ca131ee390c09a91bbd4c4cb\":[-180,-135],\"0f7a87bc2d0fbfeba11afc568b007859\":[-495,345],\"79728187dc9174f1f70b48ddc090e29e\":[60,45],\"644be845ef00e13e3ee20d5fd1618c4a\":[60,195],\"5b55fb4f531dfb5b10f16068f753eff0\":[-1440,-675],\"7bcdec387efc05256f01b5a34d805d6f\":[-1440,-435],\"7e04b2fd0b75bef4a4c8bd18346d2402\":[-1440,-360],\"6c95147466bc684a86b447c06023e6c7\":[-1695,-360],\"a6fb13b57ab88745e8c0eea428f3c662\":[-1680,-600],\"5f3fed3332e7aa5edc5024604efc27a5\":[-1680,-510],\"216f035ed8aa0d7ca8336e2574921c03\":[-1440,-285],\"566b9f9b9b0f6399648b2081ce6fc325\":[-180,-45],\"9e034863667e12285d9af948dccdd5da\":[-180,30],\"dc8e9876f676ebc86851040f19f6f148\":[-180,105],\"aec84a5e31014a4d5fd4469817ef081b\":[-180,180],\"8e2caecb6017055767f31a76e4bf7838\":[-180,270],\"bf438edb3b3e6679b12337fc7811c67c\":[465,420],\"bc54e644c1d371ecd1a8b4498279b4ca\":[345,495],\"98c3546419d4464903054eb3c43c5170\":[570,495],\"f0870b5204cf8447df57f9a032136688\":[570,570],\"f884e5df2368eef01cea3800401c7c45\":[570,645],\"b65c6b2239b2faae31c804603146bb9d\":[570,720],\"120ad02de40e5cabdc7a6243e1793274\":[570,795],\"6215fac350a3f687b49c6e9f07f195f6\":[570,885],\"3d0f2470d9acd9a69748d8f63efee3d8\":[570,975],\"cca555e4dfe6e2b6e393b4f474e1fcfa\":[345,975],\"91b569f21dd78e1af732035786e1efa8\":[-495,420],\"3bbbda5a144ab65420816a5ce35a7635\":[-690,495],\"04c4798f943bc78f4daf86aae0f8c775\":[-405,495],\"623f641ad8370cf54b2e9a42f1460d82\":[-405,585],\"889b4664d87c57946af81f83568ab8f4\":[-405,660],\"4e4b80e3ed5afe2ccf8c03404cb2bed1\":[-405,750],\"44e4881b2e1739bbbdae0d42f44cf0a7\":[-405,840],\"c75fd4b062e4068e286b624548c55a43\":[-405,975],\"ee8c1bc6b6a9f8835a048526191f012a\":[-690,975],\"35f130fec37240cec66540d7414818db\":[-105,420],\"4dabea466b556f2ff3a41f41fedbb60d\":[-1530,510],\"b30b9e16836ea91a73c1b4e59bf8cc63\":[-1395,420],\"473bdf93b53f3dd9573aad6c08a824f4\":[-1275,510],\"bbc01af4f9757c142511ad5a9d45e405\":[-105,975],\"a2b6eb75e26f6524a5a1bae1688314f1\":[-1275,600],\"b10258cfa72d84aae9ed3b00fe1a3809\":[-1275,675],\"ff342a671c3a5210478bbaaaac14a119\":[-1275,750],\"8a965a7ed8269564a743dafe45b2c0af\":[-1275,825],\"8753f96ae5e6eeb7892aa28f59dcc817\":[-1275,975],\"132c9df1d2b023240797c1cb150bef06\":[-1530,975],\"a3b5f5800adda78a99639d22da1cff04\":[-480,1050],\"76bc7a2d17fd294712d8c9925dc3ccf8\":[-480,1125],\"76e31f55e8090b31d725433e4e7281c9\":[-480,1350],\"b092a45dd1775952050a35590ceae882\":[-255,1200],\"39cd583465abca369bf9a4c0e8742053\":[-480,1200],\"fee2ab353f068ba1db52a48dbb0c0e55\":[-480,1275],\"af9ad26f9a8b3b71fce25dbfecea40a7\":[795,795],\"7475f724a989f69f2dc2ae136ad935e4\":[345,-630],\"e21ec2873bb714dcc263fa393fddceaf\":[345,-555],\"371c2ad8b92975ee399b93a5ed007559\":[345,-495],\"bf73603eb1d6b5a2ab33fe3c85396bdd\":[345,-420],\"2926bf85a1317b92235dbc6ba2d6d3ba\":[345,-345],\"41f4baa4897e0295f86514f4b549b607\":[60,120],\"f76dca9bad65d558bfb12c9270be4212\":[-480,1455],\"0db9cfca9aa01f0188cedd59d6b28ac7\":[-660,1530],\"6b5e441575af4dae33e3c83a3e85ee16\":[-345,1530],\"53a9aee479813abe1699cf38112ad9ec\":[-660,1620],\"fc88c3d1caaa62b919f8c5bb84ef8be9\":[-345,1620]}",
+  "send_to_story_enabled": false,
+  "entry_agent_guid": null,
+  "exit_agent_guids": [],
+  "exit_agent_guid": null,
+  "send_to_stories": [
+    {
+      "schema_version": 4,
+      "name": "StS Analyze Headers",
+      "description": null,
+      "guid": "48addc0e6ce1af6a3d57a95e173f7f09",
+      "exported_at": "2022-04-26T14:13:58Z",
+      "agents": [
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Search IP Rep in IP Quality Score",
+          "disabled": false,
+          "guid": "1e8ed653110c6a917a6fe09de887fd3c",
+          "options": {
+            "url": "https://ipqualityscore.com/api/json/ip/{{.CREDENTIAL.ipqualityscore}}/{{.extract_ips_from_headers.ips.last}}?strictness=1&allow_public_access_points=true&lighter_penalties=true",
+            "content_type": "json",
+            "method": "get",
+            "headers": {},
+            "log_error_on_status": [],
+            "manual_time": "90"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Results",
+          "disabled": false,
+          "guid": "fccd515632865fccf9c289552dc4d07c",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "spf": "{{.extract_mail_auth.spf}}",
+              "dkim": "{{.extract_mail_auth.dkim}}",
+              "dmarc": "{{.extract_mail_auth.dmarc}}",
+              "initial_ip": "{{.extract_ips_from_headers.ips.last | default: 'not found'}}",
+              "organization": "{{.lookup_ip_in_ip_api.body.org | default: 'Unknown'}}",
+              "country": "{{.lookup_ip_in_ip_api.body.country | default: 'Unknown'}}",
+              "city": "{{.lookup_ip_in_ip_api.body.city | default: 'Unknown'}}",
+              "recent_spam_activity": "{% if .search_ip_rep_in_ip_quality_score.body.fraud_score >= 85 %}Identified spam in the past 24-48 hours{% elsif .search_ip_rep_in_ip_quality_score.body.fraud_score >= 75 %}Identified spam in the past month{% else %}Not associated with recent spam activity{% endif %}",
+              "ip_sender_reputation": "{% assign score = .search_ip_rep_in_ip_quality_score.body.fraud_score %}{% if score >=85 %}Bad{% elsif score >= 75 %}Poor{% elsif score >= 50 %}Suspicious{% elsif score >=11 %}OK{% elsif score <=10%}Good{% else %}unknown{% endif %}"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "IPs Not Found",
+          "disabled": false,
+          "guid": "fe8bd9727d28ab71bddf995dc43113a3",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "false",
+                "path": "{{.check_for_ips_in_headers.rule_matched}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Auth Results Found",
+          "disabled": false,
+          "guid": "8416949619f7f6f70e2a45c319f41264",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "true",
+                "path": "{{.check_for_authentication_results.rule_matched}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Check for IPs in Headers",
+          "disabled": false,
+          "guid": "e012fb63c755aa5296a79e5a0660c428",
+          "options": {
+            "rules": [
+              {
+                "type": "regex",
+                "value": "\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b",
+                "path": "{{.receive_headers.body.headers.Received}}"
+              }
+            ],
+            "emit_no_match": "true"
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Auth Results Not Found",
+          "disabled": false,
+          "guid": "f4368715e34dae4d53afe6266348f3f1",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "false",
+                "path": "{{.check_for_authentication_results.rule_matched}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::WebhookAgent",
+          "name": "Receive Headers",
+          "disabled": false,
+          "guid": "67003384847767cf53a433de5cc42b73",
+          "options": {
+            "secret": "4d4f904958cab3df7b5d5e7862fb3905",
+            "verbs": "get,post",
+            "path": "9ebfd8b40da08f3916120eee9d1136d4"
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "IPs Found",
+          "disabled": false,
+          "guid": "11aa08133e86dad220e672760b6c4016",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "true",
+                "path": "{{.check_for_ips_in_headers.rule_matched}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Check for Authentication Results",
+          "disabled": false,
+          "guid": "c8994aa21e56a090617cc2d446c6933e",
+          "options": {
+            "rules": [
+              {
+                "type": "regex",
+                "value": ".",
+                "path": "{{.receive_headers.body.headers.Authentication-Results}}"
+              }
+            ],
+            "emit_no_match": "true"
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Extract IPs from Headers",
+          "disabled": false,
+          "guid": "5206cb86cd2bcd7173a0953fc88b46ca",
+          "options": {
+            "mode": "extract",
+            "matchers": [
+              {
+                "path": "{{.receive_headers.body.headers.Received | regex_replace: '(127\\.)|(10\\.)|(172\\.1[6-9]\\.)|(172\\.2[0-9]\\.)|(172\\.3[0-1]\\.)|(192\\.168\\.)', ''}}.",
+                "regexp": "(?<=\\[|\\(|\\s)\\d{1,3}(?:\\.\\d{1,3}){3}(?=\\]|\\)|\\s)",
+                "to": "ips"
+              }
+            ]
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Extract Mail Auth",
+          "disabled": false,
+          "guid": "785f78d1bf69259f3f57494073debd33",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "spf": "{% if receive_headers.body.headers.Authentication-Results contains 'spf=pass' %}pass{% elsif receive_headers.body.headers.Authenticaion-Results contains 'spf=fail' receive_headers.body.headers.Authenticaion-Results contains 'spf=softfail' %}fail{% elsif receive_headers.body.headers.Authenticaion-Results contains 'spf=neutral' %}neutral{% else %}unknown{% endif %}",
+              "dkim": "{% if receive_headers.body.headers.Authentication-Results contains 'dkim=pass' %}pass{% elsif receive_headers.body.headers.Authenticaion-Results contains 'dkim=fail' %}fail{% elsif receive_headers.body.headers.Authenticaion-Results contains 'dkim=temperror' %}error{% else %}unknown{% endif %}",
+              "dmarc": "{% if receive_headers.body.headers.Authentication-Results contains 'dmarc=pass' %}pass{% elsif receive_headers.body.headers.Authenticaion-Results contains 'dmarc=fail' %}fail{% else %}unknown{% endif %}"
+            },
+            "manual_time": "60"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Extract Mail Auth",
+          "disabled": false,
+          "guid": "7182b57583a1fbccef6e39628dbd603e",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "spf": "{% if receive_headers.body.headers.received-spf contains 'Fail' or receive_headers.body.headers.received-spf contains 'fail' %}fail{% elsif receive_headers.body.headers.received-spf contains 'pass' %}pass{% elsif receive_headers.body.headers.received-spf %}found{% else %}not_found{% endif %}",
+              "dkim": "{% if receive_headers.body.headers.DKIM-Signature %}found{% else %}not_found{% endif %}",
+              "dmarc": "{% if receive_headers.body.headers.dmarc contains 'pass' or receive_headers.body.headers.dmarc contains 'Pass' %}pass{% elsif receive_headers.body.headers.dmarc contains 'fail' or receive_headers.body.headers.dmarc contains 'Fail' %}fail{% elsif receive_headers.body.headers.dmarc %}found{% else %}not_found{% endif %}"
+            },
+            "manual_time": "60"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::SendToStoryAgent",
+          "name": "Send to Story Action",
+          "disabled": false,
+          "guid": "2b0d97f63d7b5cb4a8cb5c8ae7c13a78",
+          "options": {
+            "story": "{{ .STORY.sts_analyze_headers }}",
+            "payload": {
+              "headers": {
+                "Return-Path": "<martin@tines.xyz>",
+                "Received": "from box.tines.xyz ([127.0.0.1])\tby box.tines.xyz (Dovecot) with LMTP id 7Gv7MlXfL2AragAApMfTvg\tfor <martin@tines.xyz>; Fri, 19 Feb 2021 15:55:01 +0000\nfrom authenticated-user (box.tines.xyz [138.68.142.188])\t(using TLSv1.2 with cipher ECDHE-RSA-AES128-GCM-SHA256 (128/128 bits))\t(No client certificate requested)\tby box.tines.xyz (Postfix) with ESMTPSA id 9433B20FE6\tfor <martin@tines.xyz>; Fri, 19 Feb 2021 15:55:01 +0000 (GMT)",
+                "Date": "Fri, 19 Feb 2021 15:55:01 +0000",
+                "From": "martin@tines.xyz",
+                "To": "martin@tines.xyz",
+                "Message-ID": "<4d23ad444cac802226f1bd25ffec934b@tines.xyz>",
+                "Subject": "Analyse please",
+                "Mime-Version": "1.0",
+                "Content-Type": "multipart/mixed; boundary=\"=_dfe81afc97272fba462897ad923986b6\"",
+                "Delivered-To": "<martin@tines.xyz>",
+                "X-Spam-Checker-Version": "SpamAssassin 3.4.2 (2018-09-13) on box.tines.xyz",
+                "X-Spam-Level": "**",
+                "X-Spam-Status": "No, score=2.4 required=5.0 tests=ALL_TRUSTED,DKIM_SIGNED,\tDKIM_VALID,DKIM_VALID_AU,FROM_SUSPICIOUS_NTLD,FROM_SUSPICIOUS_NTLD_FP,\tPDS_OTHER_BAD_TLD,TVD_SPACE_RATIO,URIBL_BLOCKED,URIBL_PH_SURBL\tautolearn=no autolearn_force=no version=3.4.2",
+                "X-Spam-Report": "* -1.0 ALL_TRUSTED Passed through trusted hosts only via SMTP\t*  0.0 URIBL_BLOCKED ADMINISTRATOR NOTICE: The query to URIBL was\t*      blocked.  See\t*      http://wiki.apache.org/spamassassin/DnsBlocklists#dnsbl-block\t*      for more information.\t*      [URIs: tines.io]\t*  2.0 PDS_OTHER_BAD_TLD Untrustworthy TLDs\t*      [URI: palnotify.xyz (xyz)]\t*  0.1 DKIM_SIGNED Message has a DKIM or DK signature, not necessarily\t*       valid\t* -0.1 DKIM_VALID_AU Message has a valid DKIM or DK signature from\t*      author's domain\t* -0.1 DKIM_VALID Message has at least one valid DKIM or DK signature\t*  0.0 URIBL_PH_SURBL Contains an URL listed in the PH SURBL blocklist\t*      [URIs: palnotify.xyz]\t*  1.0 FROM_SUSPICIOUS_NTLD_FP From abused NTLD\t*  0.0 TVD_SPACE_RATIO No description available.\t*  0.5 FROM_SUSPICIOUS_NTLD From abused NTLD",
+                "X-Spam-Score": "2.4",
+                "DKIM-Signature": "v=1; a=rsa-sha256; c=simple/simple; d=tines.xyz; s=mail;\tt=1613750101; bh=bN6kzQQ1wYWcoLLd8FvrWBkVFZ1rxyyVy7Ptf5Xjr3c=;\th=Date:From:To:Subject:From;\tb=Juu9xKTI+dkrW79mkau3e5Dv25cofMnio1r+Ko4HFeRlhAxxDUnwdE94cD0uS1d+D\t 8bdZeVB1FnDeSiITvSY6/veDXH7OtsrhMtwwzzzgBFNAtlKIy0J8YmDUPDq4BIGOx2\t bNmzQkY1T6hwiC2WUKBhqKJ53jnGvZmgvBJZil86btPZVaOy6yN2u6Ijq4S/YlPd92\t h0JstcC74r9UTeu/5ObMf9LujOOg0DOVz/z8ApDcC9NQwGY77VIgwTiA290fLQ4htJ\t jsO8Q981LEeT65YV5CqAMq/Al6foHS3jwqNOtaneRIg3yPA0bVXj3fAFs6NQz+eHMi\t dk5rd2PZQfZLQ==",
+                "X-Sender": "martin@tines.xyz"
+              }
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Lookup IP in IP-API",
+          "disabled": false,
+          "guid": "d29a831d4ae80f0666c569a33781d1f5",
+          "options": {
+            "url": "http://ip-api.com/json/{{.extract_ips_from_headers.ips.last}}",
+            "content_type": "json",
+            "method": "post",
+            "payload": {},
+            "headers": {}
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        }
+      ],
+      "diagram_notes": [
+        {
+          "content": "# Identify Originating IP\n\nChecking to see if there are any IPs found in the mail headers.\n\nIf there are, the earliest identified IP will be extracted and analysed for reputation and location.\n\nIf no IPs are found, these checks will be skipped.",
+          "position": [
+            195.0,
+            75.0
+          ],
+          "guid": "a5140ddc5614fb7287ccaf98ebf20da2"
+        },
+        {
+          "content": "# Identifying Spoofing\n\nIf an 'Authentication-Results' fields is identified, some regexes and checks will be run on this field to attempt to identify DMARC, SPF, and DKIM results.\n\nIf no 'Authentication-Results' is found, some attempts are made to look for these fields in the mail headers, and give some insight into whether the mail is failing any of these checks.\n\nThis is a best effort check as mail header format is not fully consistent or standard across providers.",
+          "position": [
+            990.0,
+            450.0
+          ],
+          "guid": "4ce992615ff1615c5fcb22a9752ad95f"
+        },
+        {
+          "content": "# Summarising Results\n\nThe Build Results Action will summarise and construct the results of this story and format them.\n\nThese fields will be returned to the parent Story.",
+          "position": [
+            435.0,
+            795.0
+          ],
+          "guid": "4d51d007bd329e049cb1217316f0ad36"
+        }
+      ],
+      "links": [
+        {
+          "source": 0,
+          "receiver": 13
+        },
+        {
+          "source": 2,
+          "receiver": 8
+        },
+        {
+          "source": 3,
+          "receiver": 10
+        },
+        {
+          "source": 4,
+          "receiver": 7
+        },
+        {
+          "source": 4,
+          "receiver": 2
+        },
+        {
+          "source": 5,
+          "receiver": 11
+        },
+        {
+          "source": 6,
+          "receiver": 4
+        },
+        {
+          "source": 7,
+          "receiver": 9
+        },
+        {
+          "source": 8,
+          "receiver": 5
+        },
+        {
+          "source": 8,
+          "receiver": 3
+        },
+        {
+          "source": 9,
+          "receiver": 0
+        },
+        {
+          "source": 10,
+          "receiver": 1
+        },
+        {
+          "source": 11,
+          "receiver": 1
+        },
+        {
+          "source": 13,
+          "receiver": 8
+        }
+      ],
+      "diagram_layout": "{\"1e8ed653110c6a917a6fe09de887fd3c\":[510,360],\"fccd515632865fccf9c289552dc4d07c\":[735,780],\"fe8bd9727d28ab71bddf995dc43113a3\":[735,195],\"8416949619f7f6f70e2a45c319f41264\":[735,615],\"e012fb63c755aa5296a79e5a0660c428\":[735,105],\"f4368715e34dae4d53afe6266348f3f1\":[525,615],\"67003384847767cf53a433de5cc42b73\":[735,15],\"11aa08133e86dad220e672760b6c4016\":[510,195],\"c8994aa21e56a090617cc2d446c6933e\":[735,525],\"5206cb86cd2bcd7173a0953fc88b46ca\":[510,270],\"785f78d1bf69259f3f57494073debd33\":[735,705],\"7182b57583a1fbccef6e39628dbd603e\":[525,705],\"2b0d97f63d7b5cb4a8cb5c8ae7c13a78\":[450,15],\"d29a831d4ae80f0666c569a33781d1f5\":[510,450]}",
+      "send_to_story_enabled": true,
+      "entry_agent_guid": "67003384847767cf53a433de5cc42b73",
+      "exit_agent_guids": [
+        "fccd515632865fccf9c289552dc4d07c"
+      ],
+      "exit_agent_guid": "fccd515632865fccf9c289552dc4d07c",
+      "form": {
+        "name": "New story for martin@tines.io Form",
+        "description": "",
+        "fields": [],
+        "visibility": "tenant",
+        "agent_guid": null,
+        "success_message": "Thank you for your submission"
+      }
+    },
+    {
+      "schema_version": 4,
+      "name": "StS Analyze URL in URLScan",
+      "description": null,
+      "guid": "7f487577aab6084869ab5294d880875f",
+      "exported_at": "2022-04-26T14:13:58Z",
+      "agents": [
+        {
+          "type": "Agents::WebhookAgent",
+          "name": "Receive URL",
+          "disabled": false,
+          "guid": "e78bd3ce07782741df5a2bb712778989",
+          "options": {
+            "secret": "ce513d1970c54a94fffb36e061b73db4",
+            "verbs": "get,post",
+            "path": "decd85716df0957f009d66d2b338e00b"
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::SendToStoryAgent",
+          "name": "Run Story",
+          "disabled": false,
+          "guid": "c8635906cc3c14156a81ee1f2bd995e9",
+          "options": {
+            "story": "{{ .STORY.sts_analyze_url_in_urlscan }}",
+            "payload": {
+              "url": "https://lugg2go.com.br/redirect/redirect.php"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Extract Domain from URL",
+          "disabled": false,
+          "guid": "fec7613cc87b536fc767713dd1732b00",
+          "options": {
+            "mode": "extract",
+            "matchers": [
+              {
+                "path": "{{.receive_url.body.url}}",
+                "regexp": "^(?:https?:\\/\\/)?(?:[^@\\n]+@)?(?:www\\.)?([^:\\/\\n?]+)",
+                "to": "domain"
+              }
+            ]
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Check if Domain is Known Good",
+          "disabled": false,
+          "guid": "57d4154aa702169f487ed4a182cc54ae",
+          "options": {
+            "rules": [
+              {
+                "type": "in",
+                "value": "{{.extract_domain_from_url.domain.first.first}}",
+                "path": "{{.RESOURCE.known_good_domains | as_object}}"
+              }
+            ],
+            "emit_no_match": "true"
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Domain Known Good",
+          "disabled": false,
+          "guid": "8e0ecc2f50d184d62f65bb4778b47449",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "true",
+                "path": "{{.check_if_domain_is_known_good.rule_matched}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Domain Not Known Good",
+          "disabled": false,
+          "guid": "6c7c8c80a21299f4cefbb479671e01d1",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "false",
+                "path": "{{.check_if_domain_is_known_good.rule_matched}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build KnownGood Results",
+          "disabled": false,
+          "guid": "1908c69de189da7c31910f7f67d13e0d",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "url": "{{.receive_url.body.url}}",
+              "malicious": "Known Good",
+              "analysis_link": "",
+              "analysis_date": "Known Good",
+              "scan_engine": "URLScan",
+              "page_screenshot": "N/A"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Scan Results",
+          "disabled": false,
+          "guid": "1ed714775bdcaddb7debc277f50658b2",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "url": "{{.receive_url.body.url}}",
+              "malicious": "{% if .retrieve_urlscan_result.body.verdicts.overall.malicious == false %}false{% else %}{{.retrieve_urlscan_result.body.verdicts.overall.malicious | default: 'error submitting' }}{% endif %}",
+              "analysis_link": "{{.retrieve_urlscan_result.body.task.reportURL }}",
+              "analysis_date": "{{.retrieve_urlscan_result.body.task.time | default: 'N/A'}}",
+              "scan_engine": "URLScan",
+              "brands": "{{.retrieve_urlscan_result.body.verdicts.overall.brands | default: 'None identified' | as_object}}",
+              "tags": "{{.retrieve_urlscan_result.body.verdicts.overall.tags | default: 'None identified' | s_object}}",
+              "screenshot": {
+                "url": "{{.retrieve_urlscan_result.body.task.screenshotURL | default: 'N/A'}}",
+                "contents": "{{.download_screenshot.body.base64encodedcontents}}"
+              }
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Submit URL Privately",
+          "disabled": false,
+          "guid": "b28505eb27045252ff1a21839329feed",
+          "options": {
+            "url": "https://urlscan.io/api/v1/scan/",
+            "content_type": "json",
+            "method": "post",
+            "payload": {
+              "url": "{{.receive_url.body.url}}",
+              "public": "off"
+            },
+            "headers": {
+              "API-Key": "{{ .CREDENTIAL.urlscan_io }}"
+            },
+            "log_error_on_status": [],
+            "retry_on_status": [
+              "429"
+            ],
+            "manual_time": "30"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Delay Event",
+          "disabled": false,
+          "guid": "fae902d31a00f77c77184db1156e75f5",
+          "options": {
+            "mode": "delay",
+            "seconds": 60
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Retrieve URLScan Result",
+          "disabled": false,
+          "guid": "727f48d4d7c517e3c2dbd5513490ac3a",
+          "options": {
+            "url": "https://urlscan.io/api/v1/result/{{.submit_url_privately.body.uuid}}/",
+            "method": "get",
+            "headers": {
+              "API-Key": "{{ .CREDENTIAL.urlscan_io }}"
+            },
+            "log_error_on_status": [],
+            "retry_on_status": [
+              "400",
+              "429"
+            ],
+            "manual_time": "90"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Download Screenshot",
+          "disabled": false,
+          "guid": "5daf9afd359f77525eada5693b032228",
+          "options": {
+            "url": "{{.retrieve_urlscan_result.body.task.screenshotURL}}",
+            "content_type": "json",
+            "method": "get",
+            "log_error_on_status": [],
+            "retry_on_status": [
+              "400",
+              "429"
+            ],
+            "manual_time": "30"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Successful Submit",
+          "disabled": false,
+          "guid": "cfec2b687cd263265924cfc3f8e7f7f5",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "200",
+                "path": "{{.submit_url_privately.status }}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Failed Submit",
+          "disabled": false,
+          "guid": "9fa90d9beb9953cd2444e4bfccd2cfff",
+          "options": {
+            "rules": [
+              {
+                "type": "field!=value",
+                "value": "200",
+                "path": "{{.submit_url_privately.status }}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Error Results",
+          "disabled": false,
+          "guid": "5494528700ae2fc4c813fb1b18b18d58",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "url": "{{.receive_url.body.url}}",
+              "malicious": "Error",
+              "analysis_link": "",
+              "analysis_date": "Error Submitting URL",
+              "scan_engine": "URLScan",
+              "page_screenshot": "N/A"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        }
+      ],
+      "diagram_notes": [
+        {
+          "content": "# Known Good Domains\n\nThere are some domains that that will not need to be submitted. These will be the company domain, such as 'tines.io', or other known good domains that frequently seen.\n\nThese domains can be stored in a Resource called 'known_good_email_domains'. This story will extract the domain from an email address, check if it is found in that Resource. If it is found, no check will be performed on that domain.\n",
+          "position": [
+            960.0,
+            165.0
+          ],
+          "guid": "a006d18f98270b97e26a9b8106e5483d"
+        },
+        {
+          "content": "# Domain is Known Good\n\nIf the domain is known good, then all analysis will be bypassed.\nResults indicating this will be returned.",
+          "position": [
+            1530.0,
+            465.0
+          ],
+          "guid": "57915f2418f434cccf9f90dbf73830b2"
+        },
+        {
+          "content": "# Submitting the URL Privately\n\nBy default, the URL will be submitted privately to URLScan. This means it will not show up in public searches - it will only be shown in your account.\n\nPrivate submissions are limited on the free URLScan plan. This can be disabled setting 'public' to be on.\nAlternatively additional URLScan plans are available to increase the amount of private submissions.\n\nIf URLScan returns a HTTP 429 (Too Many Requests) code, Tines will enter a retry sequence and will attempt the submission several more times.\n",
+          "position": [
+            405.0,
+            285.0
+          ],
+          "guid": "3298b90e7caa211aaa6ff45bd1ebcc54"
+        },
+        {
+          "content": "# Error Submitting\n\nURLScan will respond with an error if the domain cannot be resolved, or if the domain owner has requested that their domain not be scanned (Like Facebook, or Linkedin).\n\nResults indicating this will be returned.",
+          "position": [
+            180.0,
+            945.0
+          ],
+          "guid": "de45e2923ca956417be7627fdd471cbd"
+        },
+        {
+          "content": "# Getting the Results\n\nAfter submitting the URL, URLScan will provide a unique ID. We can use this to check on the status of the scan, and retrieve the results.\n\nThese results may include screenshots of the scanned URL. These will also be downloaded and made available to the parent story with the results of the scan.",
+          "position": [
+            930.0,
+            765.0
+          ],
+          "guid": "a0ddbde6fa5a83412aefca8d2ae225a8"
+        }
+      ],
+      "links": [
+        {
+          "source": 0,
+          "receiver": 2
+        },
+        {
+          "source": 2,
+          "receiver": 3
+        },
+        {
+          "source": 3,
+          "receiver": 5
+        },
+        {
+          "source": 3,
+          "receiver": 4
+        },
+        {
+          "source": 4,
+          "receiver": 6
+        },
+        {
+          "source": 5,
+          "receiver": 8
+        },
+        {
+          "source": 8,
+          "receiver": 13
+        },
+        {
+          "source": 8,
+          "receiver": 12
+        },
+        {
+          "source": 9,
+          "receiver": 10
+        },
+        {
+          "source": 10,
+          "receiver": 11
+        },
+        {
+          "source": 11,
+          "receiver": 7
+        },
+        {
+          "source": 12,
+          "receiver": 9
+        },
+        {
+          "source": 13,
+          "receiver": 14
+        }
+      ],
+      "diagram_layout": "{\"e78bd3ce07782741df5a2bb712778989\":[705,210],\"c8635906cc3c14156a81ee1f2bd995e9\":[435,210],\"fec7613cc87b536fc767713dd1732b00\":[705,285],\"57d4154aa702169f487ed4a182cc54ae\":[705,375],\"8e0ecc2f50d184d62f65bb4778b47449\":[1290,465],\"6c7c8c80a21299f4cefbb479671e01d1\":[705,465],\"1908c69de189da7c31910f7f67d13e0d\":[1290,915],\"1ed714775bdcaddb7debc277f50658b2\":[705,930],\"b28505eb27045252ff1a21839329feed\":[705,540],\"fae902d31a00f77c77184db1156e75f5\":[705,690],\"727f48d4d7c517e3c2dbd5513490ac3a\":[705,765],\"5daf9afd359f77525eada5693b032228\":[705,855],\"cfec2b687cd263265924cfc3f8e7f7f5\":[705,615],\"9fa90d9beb9953cd2444e4bfccd2cfff\":[465,615],\"5494528700ae2fc4c813fb1b18b18d58\":[465,930]}",
+      "send_to_story_enabled": true,
+      "entry_agent_guid": "e78bd3ce07782741df5a2bb712778989",
+      "exit_agent_guids": [
+        "1908c69de189da7c31910f7f67d13e0d",
+        "1ed714775bdcaddb7debc277f50658b2",
+        "5494528700ae2fc4c813fb1b18b18d58"
+      ],
+      "exit_agent_guid": "1908c69de189da7c31910f7f67d13e0d",
+      "form": {
+        "name": "Submit URL",
+        "description": "Submit a URL",
+        "fields": [
+          {
+            "name": "Url",
+            "description": "Submit URL for scanning",
+            "required": true,
+            "type": "URL",
+            "multi_select": true,
+            "options": [
+              "Yes",
+              "No"
+            ],
+            "ranking": 0,
+            "max_characters": null
+          }
+        ],
+        "visibility": "world",
+        "agent_guid": "e78bd3ce07782741df5a2bb712778989",
+        "success_message": "Thank you for your submission"
+      }
+    },
+    {
+      "schema_version": 4,
+      "name": "StS Analyze URL in Virustotal",
+      "description": null,
+      "guid": "e418f500998e33342ab4d1c937501f1d",
+      "exported_at": "2022-04-26T14:13:58Z",
+      "agents": [
+        {
+          "type": "Agents::WebhookAgent",
+          "name": "Receive URL",
+          "disabled": false,
+          "guid": "24f8b648f2c3e90584c683d5515de3f3",
+          "options": {
+            "secret": "b663dd6b2fc71231053c1edc700931a2",
+            "verbs": "get,post",
+            "path": "63889a87760ac2fe4c2e430c83bd4eb1"
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Check if Domain is Known Good",
+          "disabled": false,
+          "guid": "70ce780052a691cd31bc4def772482ff",
+          "options": {
+            "rules": [
+              {
+                "type": "in",
+                "value": "{{.extract_domain_from_url.domain.first.first}}",
+                "path": "{{.RESOURCE.known_good_domains | as_object}}"
+              }
+            ],
+            "emit_no_match": "true"
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Extract Domain from URL",
+          "disabled": false,
+          "guid": "8d16eb918aa38cc7389f9edb053cb6ff",
+          "options": {
+            "mode": "extract",
+            "matchers": [
+              {
+                "path": "{{.receive_url.body.url}}",
+                "regexp": "^(?:https?:\\/\\/)?(?:[^@\\n]+@)?(?:www\\.)?([^:\\/\\n?]+)",
+                "to": "domain"
+              }
+            ]
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Domain Known Good",
+          "disabled": false,
+          "guid": "c1d8fa47573c3ddee849a8d86f260c0a",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "true",
+                "path": "{{.check_if_domain_is_known_good.rule_matched}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Domain Not Known Good",
+          "disabled": false,
+          "guid": "7b7103e38699d1156a55181649b57981",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "false",
+                "path": "{{.check_if_domain_is_known_good.rule_matched}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Known Good Results",
+          "disabled": false,
+          "guid": "674247a545c6baaf383d099d032de51a",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "url": "{{.receive_url.body.url}}",
+              "malicious": "KnownGood",
+              "analysis_link": "N/A",
+              "analysis_date": "N/A",
+              "scan_engine": "VirusTotal"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Scan Results",
+          "disabled": false,
+          "guid": "b3a7d1441e0e113ff80b39894019cba2",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "url": "{{.receive_url.body.url}}",
+              "malicious": "{% if .search_for_url_in_virustotal.body.data.attributes.last_analysis_stats.malicious >= 1 or .search_for_url_in_virustotal.body.data.attributes.last_analysis_stats.suspicious >= 1 %}true{% else %}false{% endif %}",
+              "analysis_link": "https://www.virustotal.com/gui/url/{{.search_for_url_in_virustotal.body.data.id}}/detection",
+              "analysis_date": "{{.search_for_url_in_virustotal.body.data.attributes.last_analysis_date | date: '%Y-%m-%d %H:%M:%S'}}",
+              "scan_engine": "VirusTotal"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Search for URL in VirusTotal",
+          "disabled": false,
+          "guid": "8a88252f056a7c3528dc55dc31a791d1",
+          "options": {
+            "url": "https://www.virustotal.com/api/v3/urls/{{.receive_url.body.url | base64_encode | replace: '='}}",
+            "content_type": "json",
+            "method": "get",
+            "headers": {
+              "x-apikey": "{{ .CREDENTIAL.virustotal }}"
+            },
+            "retry_on_status": [
+              "429"
+            ],
+            "log_error_on_status": [
+              "401-403",
+              "405-429",
+              "500-504"
+            ],
+            "manual_time": "30"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::SendToStoryAgent",
+          "name": "Run Story",
+          "disabled": false,
+          "guid": "5058f0fb37a51496660288b71de5a2b7",
+          "options": {
+            "story": "{{ .STORY.sts_analyze_url_in_virustotal }}",
+            "payload": {
+              "url": "https://twitter.com/redirect/redirect.php",
+              "submit_if_not_found": "true"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Trigger if Not Found and Submit",
+          "disabled": false,
+          "guid": "e6a3bca5a9682a28e123e62456cc5e3d",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "NotFoundError",
+                "path": "{{.search_for_url_in_virustotal.body.error.code}}"
+              },
+              {
+                "type": "field==value",
+                "value": "true",
+                "path": "{{.receive_url.body.submit_if_not_found}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Submit URL to Virustotal",
+          "disabled": false,
+          "guid": "d7a27b7698bd3b8afcf48ea3179d1dfa",
+          "options": {
+            "url": "https://www.virustotal.com/api/v3/urls",
+            "content_type": "form",
+            "method": "post",
+            "payload": {
+              "url": "{{.receive_url.body.url}}"
+            },
+            "headers": {
+              "x-apikey": "{{.CREDENTIAL.virustotal}}"
+            },
+            "retry_on_status": [
+              "429"
+            ],
+            "log_error_on_status": [
+              "401-403",
+              "405-429",
+              "500-504"
+            ],
+            "manual_time": "30"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Trigger if Scan Queued or API Limit",
+          "disabled": false,
+          "guid": "a5b2f7316ce629582712e7e9d280a0e9",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "queued",
+                "path": "{{.check_scan_results.body.data.attributes.status}}"
+              },
+              {
+                "type": "field==value",
+                "value": "429",
+                "path": "{{.check_scan_results.status}}"
+              }
+            ],
+            "must_match": "1"
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Delay Event",
+          "disabled": false,
+          "guid": "1a7c39c15d1a601d33ea716c5b85a02b",
+          "options": {
+            "mode": "delay",
+            "seconds": 15,
+            "expected_update_period_in_days": "2"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Check Scan Results",
+          "disabled": false,
+          "guid": "c8779f51d719feba25442cd9abb72135",
+          "options": {
+            "url": "https://www.virustotal.com/api/v3/analyses/{{.submit_url_to_virustotal.body.data.id}}",
+            "content_type": "json",
+            "method": "get",
+            "payload": {},
+            "headers": {
+              "x-apikey": "{{.CREDENTIAL.virustotal}}"
+            },
+            "retry_on_status": [
+              "429"
+            ],
+            "log_error_on_status": [
+              "401-403",
+              "405-429",
+              "500-504"
+            ],
+            "manual_time": "90"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Trigger if Scan Finished",
+          "disabled": false,
+          "guid": "3b9e8105764cbf75012b858a4ad8bc15",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "completed",
+                "path": "{{.check_scan_results.body.data.attributes.status}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Trigger if Found",
+          "disabled": false,
+          "guid": "04cdf1203c0d6fa20021ae2047463c33",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "200",
+                "path": "{{.search_for_url_in_virustotal.status}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Trigger if Not Found and No Submit",
+          "disabled": false,
+          "guid": "af4179ebf000e99ee2a4dfece985ab4f",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "NotFoundError",
+                "path": "{{.search_for_url_in_virustotal.body.error.code}}"
+              },
+              {
+                "type": "field!=value",
+                "value": "true",
+                "path": "{{.receive_url.body.submit_if_not_found}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Scan Results",
+          "disabled": false,
+          "guid": "c56f6407b3ff33838cbd95ca9dbbf4db",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "url": "{{.receive_url.body.url}}",
+              "malicious": "Unknown - URL not found in VT, and not submitted",
+              "analysis_link": "N/A",
+              "analysis_date": "N/A",
+              "scan_engine": "VirusTotal"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Scan Results",
+          "disabled": false,
+          "guid": "4545f98f8fa64c6e6bf9675ea4f80403",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "url": "{{.receive_url.body.url}}",
+              "malicious": "{% if .check_scan_results.body.data.attributes.stats.malicious >= 1 or .check_scan_results.body.data.attributes.stats.suspicious >= 1 %}true{% else %}false{% endif %}",
+              "analysis_link": "https://www.virustotal.com/gui/url/{{.receive_url.body.url | sha256 }}/detection",
+              "analysis_date": "{{.check_scan_results.body.data.attributes.date | date: '%Y-%m-%d %H:%M:%S'}}",
+              "scan_engine": "VirusTotal"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Error Submitting to VT",
+          "disabled": false,
+          "guid": "b70e65292c2d14ec2d1765f480d664b9",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "400",
+                "path": "{{.submit_url_to_virustotal.status}}"
+              },
+              {
+                "type": "field==value",
+                "value": "400",
+                "path": "{{.search_for_url_in_virustotal.status}}"
+              }
+            ],
+            "must_match": "1"
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Error Results",
+          "disabled": false,
+          "guid": "4254bc7105f89264124fdee4983a870e",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "url": "{{.receive_url.body.url}}",
+              "malicious": "Error - Problem submitting URL",
+              "analysis_link": "N/A",
+              "analysis_date": "N/A",
+              "scan_engine": "VirusTotal"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        }
+      ],
+      "diagram_notes": [
+        {
+          "content": "# Domain is Known Good\n\nIf the domain is known good, then all analysis will be bypassed.\nResults indicating this will be returned.",
+          "position": [
+            1125.0,
+            600.0
+          ],
+          "guid": "fd31590a47920e72e5ab2ebf9e3ecebf"
+        },
+        {
+          "content": "# Known Good Domains\n\nThere are some domains that that will not need to be submitted. These will be the company domain, such as 'tines.io', or other known good domains that frequently seen.\n\nThese domains can be stored in a Resource called 'known_good_email_domains'. This story will extract the domain from an email address, check if it is found in that Resource. If it is found, no check will be performed on that domain.\n",
+          "position": [
+            960.0,
+            195.0
+          ],
+          "guid": "5707c1f90830168440c3e1a80f5dc981"
+        },
+        {
+          "content": "# URL Not Found\n\nIf the user has indicated that they do not want the url to be submitted to VirusTotal either by explicitly setting 'submit_if_not_found' to 'false, or by leaving out that field entirely, then we will bypass any further analysis.\n\nThe Build Analysis Results Action will contain some information indicating that the url was not found, and it was not submitted.",
+          "position": [
+            -480.0,
+            630.0
+          ],
+          "guid": "e50634bf24b9d25d457e3bf5b5b8d452"
+        },
+        {
+          "content": "# URL Not Found\n\nIf the url has not been previously seen in VirusTotal then we can submit it, wait for the scan to complete, and then Build Results and return the analysis to the parent Story.\n\nIf this scan results in an error, then some information reflecting this will be returned.\n\nThis will only occur if the field 'submit_if_not_found' is explicitly set to 'true' in the parent Send to Story Action.",
+          "position": [
+            135.0,
+            360.0
+          ],
+          "guid": "cda6f41b857fca1fd11a26988ce8d1c8"
+        }
+      ],
+      "links": [
+        {
+          "source": 0,
+          "receiver": 2
+        },
+        {
+          "source": 1,
+          "receiver": 4
+        },
+        {
+          "source": 1,
+          "receiver": 3
+        },
+        {
+          "source": 2,
+          "receiver": 1
+        },
+        {
+          "source": 3,
+          "receiver": 5
+        },
+        {
+          "source": 4,
+          "receiver": 7
+        },
+        {
+          "source": 7,
+          "receiver": 16
+        },
+        {
+          "source": 7,
+          "receiver": 15
+        },
+        {
+          "source": 7,
+          "receiver": 9
+        },
+        {
+          "source": 9,
+          "receiver": 10
+        },
+        {
+          "source": 10,
+          "receiver": 13
+        },
+        {
+          "source": 11,
+          "receiver": 12
+        },
+        {
+          "source": 12,
+          "receiver": 13
+        },
+        {
+          "source": 13,
+          "receiver": 19
+        },
+        {
+          "source": 13,
+          "receiver": 14
+        },
+        {
+          "source": 13,
+          "receiver": 11
+        },
+        {
+          "source": 14,
+          "receiver": 18
+        },
+        {
+          "source": 15,
+          "receiver": 19
+        },
+        {
+          "source": 15,
+          "receiver": 6
+        },
+        {
+          "source": 16,
+          "receiver": 17
+        },
+        {
+          "source": 19,
+          "receiver": 20
+        }
+      ],
+      "diagram_layout": "{\"24f8b648f2c3e90584c683d5515de3f3\":[705,210],\"70ce780052a691cd31bc4def772482ff\":[705,375],\"8d16eb918aa38cc7389f9edb053cb6ff\":[705,285],\"c1d8fa47573c3ddee849a8d86f260c0a\":[1050,465],\"7b7103e38699d1156a55181649b57981\":[705,465],\"674247a545c6baaf383d099d032de51a\":[1050,1035],\"b3a7d1441e0e113ff80b39894019cba2\":[705,1035],\"8a88252f056a7c3528dc55dc31a791d1\":[705,540],\"5058f0fb37a51496660288b71de5a2b7\":[480,210],\"e6a3bca5a9682a28e123e62456cc5e3d\":[270,630],\"d7a27b7698bd3b8afcf48ea3179d1dfa\":[270,705],\"a5b2f7316ce629582712e7e9d280a0e9\":[270,855],\"1a7c39c15d1a601d33ea716c5b85a02b\":[270,945],\"c8779f51d719feba25442cd9abb72135\":[270,780],\"3b9e8105764cbf75012b858a4ad8bc15\":[45,855],\"04cdf1203c0d6fa20021ae2047463c33\":[705,630],\"af4179ebf000e99ee2a4dfece985ab4f\":[-165,630],\"c56f6407b3ff33838cbd95ca9dbbf4db\":[-165,1035],\"4545f98f8fa64c6e6bf9675ea4f80403\":[45,1035],\"b70e65292c2d14ec2d1765f480d664b9\":[495,855],\"4254bc7105f89264124fdee4983a870e\":[495,1035]}",
+      "send_to_story_enabled": true,
+      "entry_agent_guid": "24f8b648f2c3e90584c683d5515de3f3",
+      "exit_agent_guids": [
+        "674247a545c6baaf383d099d032de51a",
+        "b3a7d1441e0e113ff80b39894019cba2",
+        "c56f6407b3ff33838cbd95ca9dbbf4db",
+        "4545f98f8fa64c6e6bf9675ea4f80403",
+        "4254bc7105f89264124fdee4983a870e"
+      ],
+      "exit_agent_guid": "674247a545c6baaf383d099d032de51a",
+      "form": {
+        "name": "New story for martin@tines.io Form",
+        "description": "",
+        "fields": [],
+        "visibility": "tenant",
+        "agent_guid": null,
+        "success_message": "Thank you for your submission"
+      }
+    },
+    {
+      "schema_version": 4,
+      "name": "StS Analyse File in VirusTotal",
+      "description": null,
+      "guid": "39325440d78324010a25931e5f34d1af",
+      "exported_at": "2022-04-26T14:13:58Z",
+      "agents": [
+        {
+          "type": "Agents::WebhookAgent",
+          "name": "Receive Hash",
+          "disabled": false,
+          "guid": "21f38ce8a3944689384a3ced91d5a627",
+          "options": {
+            "secret": "29343be8e97068fb39b8e282fdb7acaa",
+            "verbs": "get,post",
+            "path": "86191dd90f6893b3b62034e90206b044"
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Analysis Results",
+          "disabled": false,
+          "guid": "f2fbf31d1f715a9ad2c6dc708d5620b5",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "malicious": "{% if .search_hash_in_virustotal.body.data.attributes.last_analysis_stats.malicious > 0 or .search_hash_in_virustotal.body.data.attributes.last_analysis_stats.suspicious > 0 %}true{% else %}false{% endif %}",
+              "number_malicious": "{{.search_hash_in_virustotal.body.data.attributes.last_analysis_stats.malicious | plus: .search_hash_in_virustotal.body.data.attributes.last_analysis_stats.suspicious}}",
+              "analysis_date": "{{.search_hash_in_virustotal.body.data.attributes.last_analysis_date | date: '%Y-%m-%d %H:%M:%SZ'}}",
+              "hash": "{{.receive_hash.body.hash}}",
+              "analysis_link": "https://virustotal.com/gui/file/{{.receive_hash.body.hash}}/detection",
+              "verdicts": "{% capture results%}[{% for scan in .search_hash_in_virustotal.body.data.attributes.last_analysis_results %}{% if scan[1].category == 'malicious' or scan[1].category == 'suspicious'%} {\"Engine\": \"{{scan[0]}}\", \"Verdict\": \"{{scan[1].result}}\"},{% endif %}{% endfor %}]{% endcapture %}{{ results | replace: ',]',' ]'  | json_parse | as_object }}",
+              "scan_engine": "virustotal"
+            },
+            "manual_time": "30"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Search Hash in VirusTotal",
+          "disabled": false,
+          "guid": "c59029d7eda9ee040f9108f6ecf41b69",
+          "options": {
+            "url": "https://www.virustotal.com/api/v3/files/{{.receive_hash.body.hash}}",
+            "content_type": "json",
+            "method": "get",
+            "payload": {},
+            "headers": {
+              "x-apikey": "{{.CREDENTIAL.virustotal_pr}}"
+            },
+            "retry_on_status": [
+              "429"
+            ],
+            "manual_time": "60"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "File Found",
+          "disabled": false,
+          "guid": "b7db5086244390573f169d2c16a4c232",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "200",
+                "path": "{{.search_hash_in_virustotal.status}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "File Not Found and Submit",
+          "disabled": false,
+          "guid": "c61a44e6a2e30c05085ecf7ef0335c46",
+          "options": {
+            "rules": [
+              {
+                "type": "regex",
+                "value": "not found",
+                "path": "{{.search_hash_in_virustotal.body.error.message }}"
+              },
+              {
+                "type": "field==value",
+                "value": "true",
+                "path": "{{.receive_hash.body.submit_if_not_found}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Submit File to VirusTotal",
+          "disabled": false,
+          "guid": "c1e07f0ad39235cafb5721a7edd0636b",
+          "options": {
+            "url": "https://www.virustotal.com/api/v3/files",
+            "content_type": "data",
+            "method": "post",
+            "payload": {
+              "file": {
+                "filename": "{{.receive_hash.body.filename}}",
+                "contents": "{{.receive_hash.body.contents | base64_decode}}"
+              }
+            },
+            "headers": {
+              "x-apikey": "{{.CREDENTIAL.virustotal_pr}}"
+            },
+            "retry_on_status": [
+              "429"
+            ],
+            "manual_time": "60"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "File Not Found and No Submit",
+          "disabled": false,
+          "guid": "5718940d374d04d5c620eaa35c676bf8",
+          "options": {
+            "rules": [
+              {
+                "type": "regex",
+                "value": "not found",
+                "path": "{{.search_hash_in_virustotal.body.error.message }}"
+              },
+              {
+                "type": "field!=value",
+                "value": "true",
+                "path": "{{.receive_hash.body.submit_if_not_found}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Delay Event",
+          "disabled": false,
+          "guid": "ab12a98adafb57af8d5422d17fcfb7c5",
+          "options": {
+            "mode": "delay",
+            "seconds": "10",
+            "expected_update_period_in_days": "2"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Search Hash in VirusTotal",
+          "disabled": false,
+          "guid": "7bcffb806a61ae010df343a109b2487e",
+          "options": {
+            "url": "https://www.virustotal.com/api/v3/analyses/{{.submit_file_to_virustotal.body.data.id}}",
+            "content_type": "json",
+            "method": "get",
+            "payload": {},
+            "headers": {
+              "x-apikey": "{{.CREDENTIAL.virustotal_pr}}"
+            },
+            "retry_on_status": [
+              "429"
+            ],
+            "manual_time": "90"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Scan Not Complete",
+          "disabled": false,
+          "guid": "fb8126aa3e3717792e1d293d9c2b0c72",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "queued",
+                "path": "{{.search_hash_in_virustotal.body.data.attributes.status}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Increment Counter",
+          "disabled": false,
+          "guid": "31c58d4ee03fa644efdd13298d7778de",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "counter": "{{ .increment_counter | plus: 1}}"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Counter More Than 20",
+          "disabled": false,
+          "guid": "c8eac293e35df89282cf15686fee4ac3",
+          "options": {
+            "rules": [
+              {
+                "type": "field>value",
+                "value": "20",
+                "path": "{{.increment_counter.counter}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Counter Less Than 20",
+          "disabled": false,
+          "guid": "61bdff2be85eea04eafd619ca4e2d4fc",
+          "options": {
+            "rules": [
+              {
+                "type": "field<=value",
+                "value": "20",
+                "path": "{{.increment_counter.counter}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Delay Event",
+          "disabled": false,
+          "guid": "1098c09964067989604d747ba706f818",
+          "options": {
+            "mode": "delay",
+            "seconds": "10",
+            "expected_update_period_in_days": "2"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Error Results",
+          "disabled": false,
+          "guid": "19ce51e61fe434edaf55479cdb3244f4",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "malicious": "Error Submitting to VirusTotal",
+              "number_malicious": "N/A",
+              "analysis_date": "N/A",
+              "hash": "{{.receive_hash.body.hash}}",
+              "analysis_link": "N/A",
+              "verdicts": [],
+              "scan_engine": "virustotal"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Analysis Results",
+          "disabled": false,
+          "guid": "28a3b6c2a57d2f73509db204f7aaec7a",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "malicious": "Unknown - File not found in VirusTotal",
+              "number_malicious": "N/A",
+              "analysis_date": "N/A",
+              "hash": "{{.receive_hash.body.hash}}",
+              "analysis_link": "N/A",
+              "verdicts": [],
+              "scan_engine": "virustotal"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Scan Complete",
+          "disabled": false,
+          "guid": "b929dea730709e4ea7c7ac210f205418",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "completed",
+                "path": "{{.search_hash_in_virustotal.body.data.attributes.status}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Error Scanning",
+          "disabled": false,
+          "guid": "9f9b40aa2fcf6dd200f504d8fa7f3806",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "queued",
+                "path": "{{.search_hash_in_virustotal.body.data.attributes.status}}"
+              },
+              {
+                "type": "field==value",
+                "value": "completed",
+                "path": "{{.search_hash_in_virustotal.body.data.attributes.status}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Analysis Results",
+          "disabled": false,
+          "guid": "00487180c07e73453411d8b7e07b3696",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "malicious": "{% if .search_hash_in_virustotal.body.data.attributes.last_analysis_stats.malicious > 0 or .search_hash_on_virustotal.body.data.attributes.last_analysis_stats.suspicious > 0 %}true{% else %}false{% endif %}",
+              "number_malicious": "{{.search_hash_in_virustotal.body.data.attributes.last_analysis_stats.malicious | plus: .search_hash_on_virustotal.body.data.attributes.last_analysis_stats.suspicious}}",
+              "analysis_date": "{{.search_hash_in_virustotal.body.data.attributes.date | date: '%Y-%m-%d %H:%M:%SZ'}}",
+              "hash": "{{.receive_hash.body.hash}}",
+              "analysis_link": "https://virustotal.com/gui/file/{{.receive_hash.body.hash}}/detection",
+              "verdicts": "{% capture results%}[{% for scan in .search_hash_in_virustotal.body.data.attributes.last_analysis_results %}{% if scan[1].category == 'malicious' or scan[1].category == 'suspicious'%} {\"Engine\": \"{{scan[0]}}\", \"Verdict\": \"{{scan[1].result}}\"},{% endif %}{% endfor %}]{% endcapture %}{{ results | replace: ',]', ' ]'  | json_parse | as_object }}",
+              "scan_engine": "virustotal"
+            },
+            "manual_time": "30"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::SendToStoryAgent",
+          "name": "Send to Story Action",
+          "disabled": false,
+          "guid": "148a2195c47e719972eeab60d0b9f892",
+          "options": {
+            "story": "{{ .STORY.sts_analyse_file_in_virustotal }}",
+            "payload": {
+              "hash": "3529ebd009f345f14756669b5ea8722051e895e0c5d70f4dcda7072988187897",
+              "submit_if_not_found": "false"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Call broke",
+          "disabled": false,
+          "guid": "c75f71fbc0a2ac09608248e498f30ed9",
+          "options": {
+            "rules": [
+              {
+                "type": "!regex",
+                "value": "not found",
+                "path": "{{.search_hash_in_virustotal.body.error.message }}"
+              },
+              {
+                "type": "field==value",
+                "value": "404",
+                "path": "{{.search_hash_in_virustotal.status}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        }
+      ],
+      "diagram_notes": [
+        {
+          "content": "# Checking the Hash\n\nFirst we can search for the hash in VirusTotal and see if it is has been scanned before.",
+          "position": [
+            945.0,
+            240.0
+          ],
+          "guid": "26bee754b976b4f128d7059dd7da1a17"
+        },
+        {
+          "content": "# File Found!\n\nIf the file is found, we can go straight to the Build Results Action to extract relevant information and return it to the parent Story.",
+          "position": [
+            1035.0,
+            780.0
+          ],
+          "guid": "a50f8419cb34d76f2fee65d5932f9e2b"
+        },
+        {
+          "content": "# File Not Found\n\nIf the file has not been previously seen in VirusTotal then we can submit it, wait for the scan to complete, and then Build Results and return the analysis to the parent Story.\n\nIf this scan results in an error, then some information reflecting this will be returned.\n\nThis will only occur if the field 'submit_if_not_found' is explicitly set to 'true' in the parent Send to Story Action.",
+          "position": [
+            675.0,
+            465.0
+          ],
+          "guid": "d75aa09bc12b77fad517f54df605f7c1"
+        },
+        {
+          "content": "# File Not Found\n\nIf the user has indicated that they do not want the file submitted to VirusTotal either by explicitly setting 'submit_if_not_found' to 'false, or by leaving out that field entirely, then we will bypass any further analysis.\n\nThe Build Analysis Results Action will contain some information indicating that the file hash was not found, and the file was not submitted.",
+          "position": [
+            -315.0,
+            495.0
+          ],
+          "guid": "5727dc68fcee0cff43c7d3df98ca4ef4"
+        }
+      ],
+      "links": [
+        {
+          "source": 0,
+          "receiver": 2
+        },
+        {
+          "source": 2,
+          "receiver": 6
+        },
+        {
+          "source": 2,
+          "receiver": 4
+        },
+        {
+          "source": 2,
+          "receiver": 3
+        },
+        {
+          "source": 2,
+          "receiver": 20
+        },
+        {
+          "source": 3,
+          "receiver": 1
+        },
+        {
+          "source": 4,
+          "receiver": 5
+        },
+        {
+          "source": 5,
+          "receiver": 7
+        },
+        {
+          "source": 6,
+          "receiver": 15
+        },
+        {
+          "source": 7,
+          "receiver": 8
+        },
+        {
+          "source": 8,
+          "receiver": 17
+        },
+        {
+          "source": 8,
+          "receiver": 16
+        },
+        {
+          "source": 8,
+          "receiver": 9
+        },
+        {
+          "source": 9,
+          "receiver": 10
+        },
+        {
+          "source": 10,
+          "receiver": 11
+        },
+        {
+          "source": 10,
+          "receiver": 12
+        },
+        {
+          "source": 11,
+          "receiver": 14
+        },
+        {
+          "source": 12,
+          "receiver": 13
+        },
+        {
+          "source": 13,
+          "receiver": 8
+        },
+        {
+          "source": 16,
+          "receiver": 18
+        },
+        {
+          "source": 17,
+          "receiver": 14
+        }
+      ],
+      "diagram_layout": "{\"21f38ce8a3944689384a3ced91d5a627\":[705,240],\"f2fbf31d1f715a9ad2c6dc708d5620b5\":[960,1125],\"c59029d7eda9ee040f9108f6ecf41b69\":[705,315],\"b7db5086244390573f169d2c16a4c232\":[960,405],\"c61a44e6a2e30c05085ecf7ef0335c46\":[435,405],\"c1e07f0ad39235cafb5721a7edd0636b\":[435,495],\"5718940d374d04d5c620eaa35c676bf8\":[-30,405],\"ab12a98adafb57af8d5422d17fcfb7c5\":[435,570],\"7bcffb806a61ae010df343a109b2487e\":[435,645],\"fb8126aa3e3717792e1d293d9c2b0c72\":[435,735],\"31c58d4ee03fa644efdd13298d7778de\":[435,810],\"c8eac293e35df89282cf15686fee4ac3\":[210,885],\"61bdff2be85eea04eafd619ca4e2d4fc\":[435,885],\"1098c09964067989604d747ba706f818\":[435,960],\"19ce51e61fe434edaf55479cdb3244f4\":[210,1125],\"28a3b6c2a57d2f73509db204f7aaec7a\":[-30,1125],\"b929dea730709e4ea7c7ac210f205418\":[660,735],\"9f9b40aa2fcf6dd200f504d8fa7f3806\":[195,735],\"00487180c07e73453411d8b7e07b3696\":[660,1125],\"148a2195c47e719972eeab60d0b9f892\":[195,285],\"c75f71fbc0a2ac09608248e498f30ed9\":[-270,405]}",
+      "send_to_story_enabled": true,
+      "entry_agent_guid": "21f38ce8a3944689384a3ced91d5a627",
+      "exit_agent_guids": [
+        "f2fbf31d1f715a9ad2c6dc708d5620b5",
+        "19ce51e61fe434edaf55479cdb3244f4",
+        "28a3b6c2a57d2f73509db204f7aaec7a",
+        "00487180c07e73453411d8b7e07b3696"
+      ],
+      "exit_agent_guid": "f2fbf31d1f715a9ad2c6dc708d5620b5",
+      "form": {
+        "name": "New story for martin@tines.io Form",
+        "description": "",
+        "fields": [],
+        "visibility": "tenant",
+        "agent_guid": null,
+        "success_message": "Thank you for your submission"
+      }
+    },
+    {
+      "schema_version": 4,
+      "name": "StS Analyze File in HybridAnalysis",
+      "description": null,
+      "guid": "8d2c1971ce0198238369e655601195fc",
+      "exported_at": "2022-04-26T14:13:58Z",
+      "agents": [
+        {
+          "type": "Agents::WebhookAgent",
+          "name": "Receive File",
+          "disabled": false,
+          "guid": "0b777ff4a74530fcccc42081549106c3",
+          "options": {
+            "secret": "d827be97a2736b53cb5732e639cfaae3",
+            "verbs": "get,post",
+            "path": "c2e2d73a7d9831197d958af218a76de8"
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Analysis Results",
+          "disabled": false,
+          "guid": "683fc308255012f96793b2f257054027",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "new": "false",
+              "analysis_date": "{{.search_for_hash_in_hybrid_analysis.body.last.analysis_start_time }}",
+              "malicious": "{% if .search_for_hash_in_hybrid_analysis.body.last.verdict == 'malicious' or .search_for_hash_in_hybrid_analysis.body.last.verdict == 'suspicious' %}true{% else %}false{% endif %}",
+              "engine": "HybridAnalysis",
+              "file_name": "{{.format_file.body.filename }}",
+              "analysis_link": "https://www.hybrid-analysis.com/sample/{{.search_for_hash_in_hybrid_analysis.body.last.sha256 }}",
+              "tags": "{{.search_for_hash_in_hybrid_analysis.body.last.tags | as_object }}",
+              "hash": "{{.search_for_hash_in_hybrid_analysis.body.last.sha256 }}"
+            },
+            "manual_time": "30"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Search for Hash in Hybrid Analysis",
+          "disabled": false,
+          "guid": "16b4c71380fb160b8ca1106ac0db2ca6",
+          "options": {
+            "url": "https://www.hybrid-analysis.com/api/v2/search/hash",
+            "content_type": "form",
+            "method": "post",
+            "payload": {
+              "hash": "{{.format_file.body.hash}}"
+            },
+            "headers": {
+              "api-key": "{{.CREDENTIAL.hybridanalysisapi }}",
+              "user-agent": "Falcon Sandbox"
+            },
+            "log_error_on_status": [],
+            "retry_on_status": [
+              "429"
+            ],
+            "manual_time": "90"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "File Found",
+          "disabled": false,
+          "guid": "57a5f6f10e1a25be29fb13b8380257de",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "200",
+                "path": "{{.search_for_hash_in_hybrid_analysis.status }}"
+              },
+              {
+                "type": "field>=value",
+                "value": "1",
+                "path": "{{.search_for_hash_in_hybrid_analysis.body.size }}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "File Not Found and Submit",
+          "disabled": false,
+          "guid": "ac43753967034089287d35dd046071f1",
+          "options": {
+            "rules": [
+              {
+                "type": "field==value",
+                "value": "true",
+                "path": "{{.format_file.body.submit_if_not_found }}"
+              },
+              {
+                "type": "field==value",
+                "value": "0",
+                "path": "{{search_for_hash_in_hybrid_analysis.body.size}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "File Not Found and No Submit",
+          "disabled": false,
+          "guid": "657e87ddd984e0697a87c137726f2d37",
+          "options": {
+            "rules": [
+              {
+                "type": "field!=value",
+                "value": "true",
+                "path": "{{.format_file.body.submit_if_not_found }}"
+              },
+              {
+                "type": "field==value",
+                "value": "0",
+                "path": "{{.search_for_hash_in_hybrid_analysis.body.size }}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::SendToStoryAgent",
+          "name": "Send to Story Action",
+          "disabled": false,
+          "guid": "bd8e7a103b70e6c6458c38b847492053",
+          "options": {
+            "story": "{{ .STORY.sts_analyze_file_in_hybridanalysis }}",
+            "payload": {
+              "hash": "A9A00E87CC0AA81D59C1178FF47187D1C35105A955F4A195A024507C8FD95DE9",
+              "filename": "Test-File.docx",
+              "contents": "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",
+              "submit_if_not_found": "false"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Analysis Results",
+          "disabled": false,
+          "guid": "39e01d146754f084edba39338254fe26",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "new": "true",
+              "analysis_date": "N/A",
+              "malicious": "Unknown - File not found, and not submitted",
+              "engine": "HybridAnalysis",
+              "file_name": "{{.format_file.body.filename}}",
+              "analysis_link": "",
+              "tags": "N/A",
+              "hash": "{{.format_file.body.hash}}"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Upload File to Hybrid Analysis",
+          "disabled": false,
+          "guid": "dafc8986cab084c467604e34a634c74d",
+          "options": {
+            "url": "https://www.hybrid-analysis.com/api/v2/submit/file",
+            "content_type": "data",
+            "method": "post",
+            "payload": {
+              "file": {
+                "contents": "{{.format_file.body.contents | base64_decode}}",
+                "filename": "{{.format_file.body.filename}}"
+              },
+              "environment_id": "100",
+              "allow_community_access": "false"
+            },
+            "headers": {
+              "api-key": "{{.CREDENTIAL.hybridanalysisapi }}"
+            },
+            "log_error_on_status": [],
+            "retry_on_status": [
+              "429"
+            ],
+            "manual_time": "60"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Check Scan Status",
+          "disabled": false,
+          "guid": "df2c16713d2137333d422947759c437c",
+          "options": {
+            "url": "https://www.hybrid-analysis.com/api/v2/report/{{.upload_file_to_hybrid_analysis.body.job_id}}/state",
+            "method": "get",
+            "headers": {
+              "api-key": "{{.CREDENTIAL.hybridanalysisapi }}"
+            },
+            "log_error_on_status": [],
+            "retry_on_status": [
+              "429"
+            ],
+            "manual_time": "120"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Trigger if Error",
+          "disabled": false,
+          "guid": "de831352cecec7f116d87d3bf84b55c1",
+          "options": {
+            "rules": [
+              {
+                "type": "regex",
+                "value": "Error",
+                "path": "{{.check_scan_status.body.state}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Trigger if Complete",
+          "disabled": false,
+          "guid": "7bbe2f752bb98f7609bc2627442b4692",
+          "options": {
+            "rules": [
+              {
+                "type": "regex",
+                "value": "success",
+                "path": "{{.check_scan_status.body.state}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Trigger if IN Queue",
+          "disabled": false,
+          "guid": "5fe54f1da728b2083dc798a902db1d88",
+          "options": {
+            "rules": [
+              {
+                "type": "regex",
+                "value": "in_queue|in_progress",
+                "path": "{{.check_scan_status.body.state}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Increment Counter",
+          "disabled": false,
+          "guid": "5d85338b20013f0ee8ab6fbba4dde9c0",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "counter": "{{.increment_counter.counter | plus: 1}}"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Counter Less Than 20",
+          "disabled": false,
+          "guid": "93b8b3c7bc7ac7ec11ce4fbd4cd1de87",
+          "options": {
+            "rules": [
+              {
+                "type": "field<value",
+                "value": "40",
+                "path": "{{.increment_counter.counter}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Delay Event",
+          "disabled": false,
+          "guid": "47154e8a4b487e3de5f282b85eb8a0a9",
+          "options": {
+            "mode": "delay",
+            "seconds": "60"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Counter More Than 20",
+          "disabled": false,
+          "guid": "1dffc7e005bf19cebe98ccb11d98b3f9",
+          "options": {
+            "rules": [
+              {
+                "type": "field>=value",
+                "value": "40",
+                "path": "{{.increment_counter.counter}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Error Results",
+          "disabled": false,
+          "guid": "631bea25ad67e8f9d023226216f3c48e",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "new": "true",
+              "analysis_date": "N/A",
+              "malicious": "Error submitting file for analysis",
+              "engine": "HybridAnalysis",
+              "file_name": "{{.format_file.body.filename}}",
+              "analysis_link": "",
+              "tags": "N/A",
+              "hash": "{{.format_file.body.hash}}"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Analysis Results",
+          "disabled": false,
+          "guid": "b27c41d8f4c4f7ba7fa2959709c674a0",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "new": "true",
+              "analysis_date": "{{.retrieve_scan_result.body.analysis_start_time}}",
+              "malicious": "{% if .retrieve_scan_result.body.verdict == 'malicious' or .retrieve_scan_result.body.verdict == 'suspicious' %}true{% else %}false{% endif %}",
+              "engine": "HybridAnalysis",
+              "file_name": "{{.format_file.body.filename }}",
+              "analysis_link": "https://www.hybrid-analysis.com/sample/{{.retrieve_scan_result.body.sha256 }}",
+              "tags": "{{.retrieve_scan_result.body.tags | as_object }}",
+              "hash": "{{.retrieve_scan_result.body.sha256 }}"
+            },
+            "manual_time": "30"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Retrieve Scan Result",
+          "disabled": false,
+          "guid": "8c53c393f1723bf89cf16b116e1d20a8",
+          "options": {
+            "url": "https://www.hybrid-analysis.com/api/v2/report/{{.upload_file_to_hybrid_analysis.body.job_id}}/summary",
+            "method": "get",
+            "headers": {
+              "api-key": "{{.CREDENTIAL.hybridanalysisapi }}"
+            },
+            "log_error_on_status": [],
+            "retry_on_status": [
+              "429"
+            ],
+            "manual_time": "180"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Format File",
+          "disabled": false,
+          "guid": "9f6226a055f098d8c9ca7d52c930c5c8",
+          "options": {
+            "mode": "message_only",
+            "loop": false,
+            "payload": {
+              "body": {
+                "hash": "{{receive_file.body.hash}}{{receive_file.body.upload_file.contents | base64_decode | sha256 }}",
+                "filename": "{{receive_file.body.filename | default: receive_file.body.upload_file.name}}",
+                "contents": "{{receive_file.body.contents | default: receive_file.body.upload_file.contents}}",
+                "submit_if_not_found": "{{receive_file.body.submit_if_not_found}}",
+                "submitter": "{{receive_file.headers.email | default: 'n/a'}}"
+              }
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Trigger if Form Submitted",
+          "disabled": false,
+          "guid": "6c2739e9ec13521f9cc375bdf0a7d8e6",
+          "options": {
+            "rules": [
+              {
+                "type": "!regex",
+                "value": "n/a",
+                "path": "{{format_file.body.submitter}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EmailAgent",
+          "name": "Results Summary Email",
+          "disabled": false,
+          "guid": "3919d56f146f4d0cff57d00ec9e5653f",
+          "options": {
+            "recipients": [
+              "{{format_file.body.submitter}}"
+            ],
+            "subject": "Analysis Results for File: {{format_file.body.filename}}",
+            "body": "Tines has completed the analysis for <b>{{format_file.body.filename}}</b><br><br>\n\n<h3>Results</h3><br>\nThis file was not found in Hybrid Analysis, and was not submitted for further analysis.<br>\nTo submit the file for scanning, resubmit the file with \"Submit If Not Found\" set to \"true\".<br>\nClick <a href=\"{{receive_file.headers.referer}}\">Here</a> to submit another file for analysis.<br><br>\n\n<h3>File Details</h3><br>\n<b>Filename:</b> {{format_file.body.filename}}<br>\n<b>File Hash:</b> {{format_file.body.hash}}<br>\n<b>Submitted at:</b> {{receive_file.headers.date}}\n"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Trigger if Form Submitted",
+          "disabled": false,
+          "guid": "797da1115a28da468612fa8a51657aa2",
+          "options": {
+            "rules": [
+              {
+                "type": "!regex",
+                "value": "n/a",
+                "path": "{{format_file.body.submitter}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EmailAgent",
+          "name": "Results Summary Email",
+          "disabled": false,
+          "guid": "8de7bb4399c10efb35cbd019844d23de",
+          "options": {
+            "recipients": [
+              "{{format_file.body.submitter}}"
+            ],
+            "subject": "Analysis Results for File: {{format_file.body.filename}}",
+            "body": "Tines has completed the analysis for <b>{{format_file.body.filename}}</b><br><br>\n\n<h3>Results</h3><br>\nThere was an error submitting this file to Hybrid Analysis, or retrieving results. Check that the correct file was submitted, or review the <a href=\"{%story_run_link%}\">Tines Story Run<a> for additional context.<br>\n\n\n<h3>File Details</h3><br>\n<b>Filename:</b> {{format_file.body.filename}}<br>\n<b>File Hash:</b> {{format_file.body.hash}}<br>\n<b>Submitted at:</b> {{receive_file.headers.date}}<br><br>\n\nClick <a href=\"{{receive_file.headers.referer}}\">Here</a> to submit another file for analysis.<br><br>\n\n"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Trigger if Form Submitted",
+          "disabled": false,
+          "guid": "afe4b3e5a9afbacd5eeaaec9128b1f2a",
+          "options": {
+            "rules": [
+              {
+                "type": "!regex",
+                "value": "n/a",
+                "path": "{{format_file.body.submitter}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EmailAgent",
+          "name": "Results Summary Email",
+          "disabled": false,
+          "guid": "e1586d7b500af97ee09dc1bfebb80354",
+          "options": {
+            "recipients": [
+              "{{format_file.body.submitter}}"
+            ],
+            "subject": "Analysis Results for File: {{format_file.body.filename}}",
+            "body": "Tines has completed the analysis for <b>{{format_file.body.filename}}</b><br><br>\n\n<h3>Results</h3><br>\nThe file was not previously found in Hybrid Analysis, and was submitted.<br>\n<b>Malicious?:</b> {{build_analysis_results.malicious}}<br>\n<b>Analysis Date:</b> {{build_analysis_results.analysis_date}}<br>\n<b>Analysis Link:</b> <a href=\"{{build_analysis_results.analysis_link}}\">Full Report</a><br><br>\n\n\n\n<h3>File Details</h3><br>\n<b>Filename:</b> {{format_file.body.filename}}<br>\n<b>File Hash:</b> {{format_file.body.hash}}<br>\n<b>Submitted at:</b> {{receive_file.headers.date}}<br><br>\n\nClick <a href=\"{{receive_file.headers.referer}}\">Here</a> to submit another file for analysis.<br><br>\n\n"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Trigger if Form Submitted",
+          "disabled": false,
+          "guid": "79906cfbda477e0f953df5703a351d3e",
+          "options": {
+            "rules": [
+              {
+                "type": "!regex",
+                "value": "n/a",
+                "path": "{{format_file.body.submitter}}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EmailAgent",
+          "name": "Results Summary Email",
+          "disabled": false,
+          "guid": "445c9b01dca3e40be25168c317ee5e77",
+          "options": {
+            "recipients": [
+              "{{format_file.body.submitter}}"
+            ],
+            "subject": "Analysis Results for File: {{format_file.body.filename}}",
+            "body": "Tines has completed the analysis for <b>{{format_file.body.filename}}</b><br><br>\n\n<h3>Results</h3><br>\nThe file has been seen in Hybrid Analysis before.<br>\n<b>Malicious?:</b> {{build_analysis_results.malicious}}<br>\n<b>Analysis Date:</b> {{build_analysis_results.analysis_date}}<br>\n<b>Analysis Link:</b> <a href=\"{{build_analysis_results.analysis_link}}\">Full Report</a><br><br>\n\n<h3>File Details</h3><br>\n<b>Filename:</b> {{format_file.body.filename}}<br>\n<b>File Hash:</b> {{format_file.body.hash}}<br>\n<b>Submitted at:</b> {{receive_file.headers.date}}<br><br>\n\nClick <a href=\"{{receive_file.headers.referer}}\">Here</a> to submit another file for analysis.<br><br>\n\n"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        }
+      ],
+      "diagram_notes": [
+        {
+          "content": "# Checking the Hash\n\nFirst we can search for the hash in HybridAnalysis and see if it is has been scanned before.",
+          "position": [
+            855.0,
+            135.0
+          ],
+          "guid": "8bf6d6c9cccd64598b5623bbeb82a26c"
+        },
+        {
+          "content": "# File Not Found\n\nIf the file has not been previously seen in HybridAnalysis then we can submit it, wait for the scan to complete, and then Build Analysis Results and return the analysis to the parent Story.\n\nIf this scan results in an error (or does not return in 20 mins), then some information reflecting this will be returned.\n\nThis will only occur if the field 'submit_if_not_found' is explicitly set to 'true' in the parent Send to Story Action.",
+          "position": [
+            375.0,
+            360.0
+          ],
+          "guid": "3b1f23d44947934110facde45497638c"
+        },
+        {
+          "content": "# File Found!\n\nIf the file is found, we can go straight to the Build Analysis Results Action to extract relevant information and return it to the parent Story.",
+          "position": [
+            -180.0,
+            390.0
+          ],
+          "guid": "d493820a5032677c0b5262994e1e9c09"
+        },
+        {
+          "content": "# File Not Found\n\nIf the user has indicated that they do not want the file submitted to HybridAnalysis either by explicitly setting 'submit_if_not_found' to 'false, or by leaving out that field entirely, then we will bypass any further analysis.\n\nThe Build Analysis Results Action will contain some information indicating that the file hash was not found, and the file was not submitted.",
+          "position": [
+            1260.0,
+            480.0
+          ],
+          "guid": "3286e2ab95b948f8a231edf4c254f21c"
+        },
+        {
+          "content": "# Using this Story\n\nThis story can be initiated in a couple of ways.\n\n## Form\n\nThis Story has an attached form that can be used to upload a file. Any files submitted this way will be analysed in Hybrid Analysis, and the results will be sent back to the submitted by email.\n\n## Send To Story Action\n\nThis Story can be used by other Stories using the Send to Story Action. Using this method, the file will be submitted for analysis and the results will be returned to the original Story. The Send to Story Action included in this Story can be used to test out the process.",
+          "position": [
+            375.0,
+            -315.0
+          ],
+          "guid": "c605e2eac0c11e0962d698a88538c0da"
+        }
+      ],
+      "links": [
+        {
+          "source": 0,
+          "receiver": 20
+        },
+        {
+          "source": 1,
+          "receiver": 27
+        },
+        {
+          "source": 2,
+          "receiver": 5
+        },
+        {
+          "source": 2,
+          "receiver": 4
+        },
+        {
+          "source": 2,
+          "receiver": 3
+        },
+        {
+          "source": 3,
+          "receiver": 1
+        },
+        {
+          "source": 4,
+          "receiver": 8
+        },
+        {
+          "source": 5,
+          "receiver": 7
+        },
+        {
+          "source": 7,
+          "receiver": 21
+        },
+        {
+          "source": 8,
+          "receiver": 9
+        },
+        {
+          "source": 9,
+          "receiver": 11
+        },
+        {
+          "source": 9,
+          "receiver": 10
+        },
+        {
+          "source": 9,
+          "receiver": 12
+        },
+        {
+          "source": 10,
+          "receiver": 17
+        },
+        {
+          "source": 11,
+          "receiver": 19
+        },
+        {
+          "source": 12,
+          "receiver": 13
+        },
+        {
+          "source": 13,
+          "receiver": 16
+        },
+        {
+          "source": 13,
+          "receiver": 14
+        },
+        {
+          "source": 14,
+          "receiver": 15
+        },
+        {
+          "source": 15,
+          "receiver": 9
+        },
+        {
+          "source": 16,
+          "receiver": 17
+        },
+        {
+          "source": 17,
+          "receiver": 23
+        },
+        {
+          "source": 18,
+          "receiver": 25
+        },
+        {
+          "source": 19,
+          "receiver": 18
+        },
+        {
+          "source": 20,
+          "receiver": 2
+        },
+        {
+          "source": 21,
+          "receiver": 22
+        },
+        {
+          "source": 23,
+          "receiver": 24
+        },
+        {
+          "source": 25,
+          "receiver": 26
+        },
+        {
+          "source": 27,
+          "receiver": 28
+        }
+      ],
+      "diagram_layout": "{\"0b777ff4a74530fcccc42081549106c3\":[660,105],\"683fc308255012f96793b2f257054027\":[105,975],\"16b4c71380fb160b8ca1106ac0db2ca6\":[660,270],\"57a5f6f10e1a25be29fb13b8380257de\":[105,360],\"ac43753967034089287d35dd046071f1\":[660,405],\"657e87ddd984e0697a87c137726f2d37\":[1155,360],\"bd8e7a103b70e6c6458c38b847492053\":[195,105],\"39e01d146754f084edba39338254fe26\":[1155,975],\"dafc8986cab084c467604e34a634c74d\":[660,495],\"df2c16713d2137333d422947759c437c\":[660,585],\"de831352cecec7f116d87d3bf84b55c1\":[900,660],\"7bbe2f752bb98f7609bc2627442b4692\":[450,660],\"5fe54f1da728b2083dc798a902db1d88\":[660,660],\"5d85338b20013f0ee8ab6fbba4dde9c0\":[660,735],\"93b8b3c7bc7ac7ec11ce4fbd4cd1de87\":[660,810],\"47154e8a4b487e3de5f282b85eb8a0a9\":[660,885],\"1dffc7e005bf19cebe98ccb11d98b3f9\":[900,810],\"631bea25ad67e8f9d023226216f3c48e\":[900,975],\"b27c41d8f4c4f7ba7fa2959709c674a0\":[450,975],\"8c53c393f1723bf89cf16b116e1d20a8\":[450,810],\"9f6226a055f098d8c9ca7d52c930c5c8\":[660,195],\"6c2739e9ec13521f9cc375bdf0a7d8e6\":[1155,1050],\"3919d56f146f4d0cff57d00ec9e5653f\":[1155,1125],\"797da1115a28da468612fa8a51657aa2\":[900,1050],\"8de7bb4399c10efb35cbd019844d23de\":[900,1125],\"afe4b3e5a9afbacd5eeaaec9128b1f2a\":[450,1050],\"e1586d7b500af97ee09dc1bfebb80354\":[450,1125],\"79906cfbda477e0f953df5703a351d3e\":[105,1050],\"445c9b01dca3e40be25168c317ee5e77\":[105,1125]}",
+      "send_to_story_enabled": true,
+      "entry_agent_guid": "0b777ff4a74530fcccc42081549106c3",
+      "exit_agent_guids": [
+        "683fc308255012f96793b2f257054027",
+        "39e01d146754f084edba39338254fe26",
+        "631bea25ad67e8f9d023226216f3c48e",
+        "b27c41d8f4c4f7ba7fa2959709c674a0"
+      ],
+      "exit_agent_guid": "683fc308255012f96793b2f257054027",
+      "form": {
+        "name": "Submit File to HybridAnalysis",
+        "description": "Upload a file for analysis by Hybrid Analysis.\n\nThe results will be sent by email to the submitter.",
+        "fields": [
+          {
+            "name": "Submit if not found",
+            "description": "If the file hash is not found in Hybrid Analysis, should the file be submitted for analysis?",
+            "required": true,
+            "type": "OPTION",
+            "multi_select": false,
+            "options": [
+              "true",
+              "false"
+            ],
+            "ranking": 1073741824,
+            "max_characters": null
+          },
+          {
+            "name": "Upload File",
+            "description": "",
+            "required": true,
+            "type": "FILE_UPLOAD",
+            "multi_select": false,
+            "options": [
+              "Option 1",
+              "Option 2"
+            ],
+            "ranking": 0,
+            "max_characters": null
+          }
+        ],
+        "visibility": "tenant",
+        "agent_guid": "0b777ff4a74530fcccc42081549106c3",
+        "success_message": "Thank you for your submission, the results will be sent via email."
+      }
+    },
+    {
+      "schema_version": 4,
+      "name": "StS Analyze Email Address",
+      "description": null,
+      "guid": "e579fd362defcf3bc9ae95997f6a4b00",
+      "exported_at": "2022-04-26T14:13:58Z",
+      "agents": [
+        {
+          "type": "Agents::WebhookAgent",
+          "name": "Receive Email Address",
+          "disabled": false,
+          "guid": "98cb81a880ae0f5d88310360e2c2ba67",
+          "options": {
+            "secret": "3526aa64b84757ba6c600ae35ae57b96",
+            "verbs": "get,post",
+            "path": "bf742e7671bc125d863df931e053ebe9"
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Analysis Results",
+          "disabled": false,
+          "guid": "bd86a744af404b37eabcb03a17b4737e",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "email_address": "{{.receive_email_address.body.email }}",
+              "ceo_fraud": "{{.regex_for_ceo_fraud.rule_matched}}",
+              "suspicious_email": "{{.get_email_reputation.body.suspicious}}",
+              "email_blacklisted": "{{.get_email_reputation.body.details.blacklisted }}",
+              "email_domain_age": "{{.get_email_reputation.body.details.days_since_domain_creation | default: 'unable to identify domain age'}}",
+              "disposable_email": "{{.get_email_reputation.body.details.disposable}}",
+              "malicious": "{% if .regex_for_ceo_fraud.rule_matched == true or .get_email_reputation.body.suspicious == true or .get_email_reputation.body.details.blacklisted == true%}true{% else %}false{% endif %}"
+            },
+            "manual_time": "30"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Extract Domain",
+          "disabled": false,
+          "guid": "e98c52247839d518f13e43c0c3f13b29",
+          "options": {
+            "mode": "extract",
+            "matchers": [
+              {
+                "path": "{{.receive_email_address.body.email }}",
+                "regexp": "@(.*\\.*)",
+                "to": "email_domain"
+              }
+            ]
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Check if Knowngood",
+          "disabled": false,
+          "guid": "0d0c7560a792a8ffa9e5d35f13d75aa4",
+          "options": {
+            "rules": [
+              {
+                "type": "in",
+                "value": "{{.extract_domain.email_domain.first.first }}",
+                "path": "{{.RESOURCE.known_good_email_domains | as_object}}"
+              }
+            ],
+            "emit_no_match": "true"
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Trigger if Knowngood",
+          "disabled": false,
+          "guid": "eb80f5fbebc8a2e70132beb0359b9af3",
+          "options": {
+            "rules": [
+              {
+                "type": "regex",
+                "value": "true",
+                "path": "{{ .check_if_knowngood.rule_matched }}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Trigger if Not Knowngood",
+          "disabled": false,
+          "guid": "0d76c9aa4c454aaea1d5e562350cbde1",
+          "options": {
+            "rules": [
+              {
+                "type": "regex",
+                "value": "false",
+                "path": "{{ .check_if_knowngood.rule_matched }}"
+              }
+            ]
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::TriggerAgent",
+          "name": "Regex for CEO Fraud",
+          "disabled": false,
+          "guid": "f6e46cbe6e13150c12e8be8d16ea241d",
+          "options": {
+            "rules": [
+              {
+                "type": "regex",
+                "value": "^[EeOo].{1,3}n.{0,5}[Hh].{1,3}n.{0,5}y",
+                "path": "{{.receive_email_address.body.email }}"
+              }
+            ],
+            "emit_no_match": "true",
+            "manual_time": "30"
+          },
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::SendToStoryAgent",
+          "name": "Send to Story Agent",
+          "disabled": false,
+          "guid": "90599576e7d75352d3468db2645a34e8",
+          "options": {
+            "story": "{{ .STORY.sts_analyze_email_address }}",
+            "payload": {
+              "email": "eoinhinchy@tines.es"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::EventTransformationAgent",
+          "name": "Build Known Good Results",
+          "disabled": false,
+          "guid": "7cd25af9260b98ffb26c147707c7f962",
+          "options": {
+            "mode": "message_only",
+            "payload": {
+              "email_address": "{{.receive_email_address.body.email }}",
+              "ceo_fraud": "N/A",
+              "suspicious_email": "N/A",
+              "email_blacklisted": "N/A",
+              "email_domain_age": "N/A",
+              "disposable_email": "N/A",
+              "malicious": "Known Good Domain - Not Scanned"
+            }
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        },
+        {
+          "type": "Agents::HTTPRequestAgent",
+          "name": "Get Email Reputation",
+          "disabled": false,
+          "guid": "9d260bb16c505615cb47dafa282e628c",
+          "options": {
+            "url": "https://emailrep.io/{{.receive_email_address.body.email }}",
+            "content_type": "json",
+            "method": "get",
+            "payload": {},
+            "headers": {
+              "Key": "{{.CREDENTIAL.emailrep }}"
+            },
+            "manual_time": "300"
+          },
+          "schedule": null,
+          "keep_events_for": 0
+        }
+      ],
+      "diagram_notes": [
+        {
+          "content": "# Known Good Domains\n\nThere are some domains that that will not need to be submitted. These will be the company domain, such as 'tines.io', or other known good domains that frequently seen.\n\nThese domains can be stored in a Resource called 'known_good_email_domains'. This story will extract the domain from an email address, check if it is found in that Resource. If it is found, no check will be performed on that domain.\n",
+          "position": [
+            900.0,
+            165.0
+          ],
+          "guid": "43d70778664cb47377ce5e4a38186511"
+        },
+        {
+          "content": "# Analysing the Address\n\nA regex pattern can be applied against the email address to identify if a scammer is attempting to impersonate the CEO or other executive. Multiple patterns can be separated by | characters to chain together regexes representing executive names.\n\nAfter that, the email domain will be submitted to a service like emailrep.io. This will provide information such as domain age, if it is found on any blacklists, and if it should be considered suspicious.\n",
+          "position": [
+            900.0,
+            480.0
+          ],
+          "guid": "cc2feef30f3c5089488b000a457e8015"
+        },
+        {
+          "content": "# Summarising Results\n\nAfter analysis is complete, the results can be prepared and returned to the parent Story.\n\nIf the domain is not known good, the results from the CEO Fraud check, and the domain reputation check are summarisied.\n\nIf the domain is known to be good, then results will be returned reflecting that.",
+          "position": [
+            540.0,
+            855.0
+          ],
+          "guid": "db2dad9dfed1e2c949c800b871509baa"
+        }
+      ],
+      "links": [
+        {
+          "source": 0,
+          "receiver": 2
+        },
+        {
+          "source": 2,
+          "receiver": 3
+        },
+        {
+          "source": 3,
+          "receiver": 4
+        },
+        {
+          "source": 3,
+          "receiver": 5
+        },
+        {
+          "source": 4,
+          "receiver": 8
+        },
+        {
+          "source": 5,
+          "receiver": 6
+        },
+        {
+          "source": 6,
+          "receiver": 9
+        },
+        {
+          "source": 9,
+          "receiver": 1
+        }
+      ],
+      "diagram_layout": "{\"98cb81a880ae0f5d88310360e2c2ba67\":[660,195],\"bd86a744af404b37eabcb03a17b4737e\":[660,735],\"e98c52247839d518f13e43c0c3f13b29\":[660,270],\"0d0c7560a792a8ffa9e5d35f13d75aa4\":[660,345],\"eb80f5fbebc8a2e70132beb0359b9af3\":[405,420],\"0d76c9aa4c454aaea1d5e562350cbde1\":[660,420],\"f6e46cbe6e13150c12e8be8d16ea241d\":[660,510],\"90599576e7d75352d3468db2645a34e8\":[405,195],\"7cd25af9260b98ffb26c147707c7f962\":[405,735],\"9d260bb16c505615cb47dafa282e628c\":[660,585]}",
+      "send_to_story_enabled": true,
+      "entry_agent_guid": "98cb81a880ae0f5d88310360e2c2ba67",
+      "exit_agent_guids": [
+        "bd86a744af404b37eabcb03a17b4737e",
+        "7cd25af9260b98ffb26c147707c7f962"
+      ],
+      "exit_agent_guid": "bd86a744af404b37eabcb03a17b4737e",
+      "form": {
+        "name": "New story for martin@tines.io Form",
+        "description": "",
+        "fields": [],
+        "visibility": "tenant",
+        "agent_guid": null,
+        "success_message": "Thank you for your submission"
+      }
+    }
+  ],
+  "form": {
+    "name": "Upload EML File for Analysis",
+    "description": "",
+    "fields": [
+      {
+        "name": "Upload EML File",
+        "description": "Upload your potentiall malicious eml file for analysis here",
+        "required": true,
+        "type": "FILE_UPLOAD",
+        "multi_select": false,
+        "options": [
+          "Option 1",
+          "Option 2"
+        ],
+        "ranking": 0,
+        "max_characters": null
+      },
+      {
+        "name": "Reported By",
+        "description": "",
+        "required": true,
+        "type": "SHORT_TEXT",
+        "multi_select": false,
+        "options": [
+          "Option 1",
+          "Option 2"
+        ],
+        "ranking": 1073741824,
+        "max_characters": null
+      }
+    ],
+    "visibility": "world",
+    "agent_guid": "79728187dc9174f1f70b48ddc090e29e",
+    "success_message": "Thank you for your submission"
+  }
+}

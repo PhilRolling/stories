@@ -1,0 +1,401 @@
+{
+  "schema_version": 4,
+  "name": "StS Analyze URL in URLScan",
+  "description": null,
+  "guid": "7f487577aab6084869ab5294d880875f",
+  "exported_at": "2022-04-26T14:14:07Z",
+  "agents": [
+    {
+      "type": "Agents::WebhookAgent",
+      "name": "Receive URL",
+      "disabled": false,
+      "guid": "e78bd3ce07782741df5a2bb712778989",
+      "options": {
+        "secret": "ce513d1970c54a94fffb36e061b73db4",
+        "verbs": "get,post",
+        "path": "decd85716df0957f009d66d2b338e00b"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Run Story",
+      "disabled": false,
+      "guid": "c8635906cc3c14156a81ee1f2bd995e9",
+      "options": {
+        "story": "{{ .STORY.sts_analyze_url_in_urlscan }}",
+        "payload": {
+          "url": "https://lugg2go.com.br/redirect/redirect.php"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Extract Domain from URL",
+      "disabled": false,
+      "guid": "fec7613cc87b536fc767713dd1732b00",
+      "options": {
+        "mode": "extract",
+        "matchers": [
+          {
+            "path": "{{.receive_url.body.url}}",
+            "regexp": "^(?:https?:\\/\\/)?(?:[^@\\n]+@)?(?:www\\.)?([^:\\/\\n?]+)",
+            "to": "domain"
+          }
+        ]
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Check if Domain is Known Good",
+      "disabled": false,
+      "guid": "57d4154aa702169f487ed4a182cc54ae",
+      "options": {
+        "rules": [
+          {
+            "type": "in",
+            "value": "{{.extract_domain_from_url.domain.first.first}}",
+            "path": "{{.RESOURCE.known_good_domains | as_object}}"
+          }
+        ],
+        "emit_no_match": "true"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Domain Known Good",
+      "disabled": false,
+      "guid": "8e0ecc2f50d184d62f65bb4778b47449",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "true",
+            "path": "{{.check_if_domain_is_known_good.rule_matched}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Domain Not Known Good",
+      "disabled": false,
+      "guid": "6c7c8c80a21299f4cefbb479671e01d1",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "false",
+            "path": "{{.check_if_domain_is_known_good.rule_matched}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build KnownGood Results",
+      "disabled": false,
+      "guid": "1908c69de189da7c31910f7f67d13e0d",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "url": "{{.receive_url.body.url}}",
+          "malicious": "Known Good",
+          "analysis_link": "",
+          "analysis_date": "Known Good",
+          "scan_engine": "URLScan",
+          "page_screenshot": "N/A"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Scan Results",
+      "disabled": false,
+      "guid": "1ed714775bdcaddb7debc277f50658b2",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "url": "{{.receive_url.body.url}}",
+          "malicious": "{% if .retrieve_urlscan_result.body.verdicts.overall.malicious == false %}false{% else %}{{.retrieve_urlscan_result.body.verdicts.overall.malicious | default: 'error submitting' }}{% endif %}",
+          "analysis_link": "{{.retrieve_urlscan_result.body.task.reportURL }}",
+          "analysis_date": "{{.retrieve_urlscan_result.body.task.time | default: 'N/A'}}",
+          "scan_engine": "URLScan",
+          "brands": "{{.retrieve_urlscan_result.body.verdicts.overall.brands | default: 'None identified' | as_object}}",
+          "tags": "{{.retrieve_urlscan_result.body.verdicts.overall.tags | default: 'None identified' | s_object}}",
+          "screenshot": {
+            "url": "{{.retrieve_urlscan_result.body.task.screenshotURL | default: 'N/A'}}",
+            "contents": "{{.download_screenshot.body.base64encodedcontents}}"
+          }
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Submit URL Privately",
+      "disabled": false,
+      "guid": "b28505eb27045252ff1a21839329feed",
+      "options": {
+        "url": "https://urlscan.io/api/v1/scan/",
+        "content_type": "json",
+        "method": "post",
+        "payload": {
+          "url": "{{.receive_url.body.url}}",
+          "public": "off"
+        },
+        "headers": {
+          "API-Key": "{{ .CREDENTIAL.urlscan_io }}"
+        },
+        "log_error_on_status": [],
+        "retry_on_status": [
+          "429"
+        ],
+        "manual_time": "30"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Delay Event",
+      "disabled": false,
+      "guid": "fae902d31a00f77c77184db1156e75f5",
+      "options": {
+        "mode": "delay",
+        "seconds": 60
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Retrieve URLScan Result",
+      "disabled": false,
+      "guid": "727f48d4d7c517e3c2dbd5513490ac3a",
+      "options": {
+        "url": "https://urlscan.io/api/v1/result/{{.submit_url_privately.body.uuid}}/",
+        "method": "get",
+        "headers": {
+          "API-Key": "{{ .CREDENTIAL.urlscan_io }}"
+        },
+        "log_error_on_status": [],
+        "retry_on_status": [
+          "400",
+          "429"
+        ],
+        "manual_time": "90"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Download Screenshot",
+      "disabled": false,
+      "guid": "5daf9afd359f77525eada5693b032228",
+      "options": {
+        "url": "{{.retrieve_urlscan_result.body.task.screenshotURL}}",
+        "content_type": "json",
+        "method": "get",
+        "log_error_on_status": [],
+        "retry_on_status": [
+          "400",
+          "429"
+        ],
+        "manual_time": "30"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Successful Submit",
+      "disabled": false,
+      "guid": "cfec2b687cd263265924cfc3f8e7f7f5",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "200",
+            "path": "{{.submit_url_privately.status }}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Failed Submit",
+      "disabled": false,
+      "guid": "9fa90d9beb9953cd2444e4bfccd2cfff",
+      "options": {
+        "rules": [
+          {
+            "type": "field!=value",
+            "value": "200",
+            "path": "{{.submit_url_privately.status }}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Error Results",
+      "disabled": false,
+      "guid": "5494528700ae2fc4c813fb1b18b18d58",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "url": "{{.receive_url.body.url}}",
+          "malicious": "Error",
+          "analysis_link": "",
+          "analysis_date": "Error Submitting URL",
+          "scan_engine": "URLScan",
+          "page_screenshot": "N/A"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    }
+  ],
+  "diagram_notes": [
+    {
+      "content": "# Known Good Domains\n\nThere are some domains that that will not need to be submitted. These will be the company domain, such as 'tines.io', or other known good domains that frequently seen.\n\nThese domains can be stored in a Resource called 'known_good_email_domains'. This story will extract the domain from an email address, check if it is found in that Resource. If it is found, no check will be performed on that domain.\n",
+      "position": [
+        960.0,
+        165.0
+      ],
+      "guid": "a006d18f98270b97e26a9b8106e5483d"
+    },
+    {
+      "content": "# Domain is Known Good\n\nIf the domain is known good, then all analysis will be bypassed.\nResults indicating this will be returned.",
+      "position": [
+        1530.0,
+        465.0
+      ],
+      "guid": "57915f2418f434cccf9f90dbf73830b2"
+    },
+    {
+      "content": "# Submitting the URL Privately\n\nBy default, the URL will be submitted privately to URLScan. This means it will not show up in public searches - it will only be shown in your account.\n\nPrivate submissions are limited on the free URLScan plan. This can be disabled setting 'public' to be on.\nAlternatively additional URLScan plans are available to increase the amount of private submissions.\n\nIf URLScan returns a HTTP 429 (Too Many Requests) code, Tines will enter a retry sequence and will attempt the submission several more times.\n",
+      "position": [
+        405.0,
+        285.0
+      ],
+      "guid": "3298b90e7caa211aaa6ff45bd1ebcc54"
+    },
+    {
+      "content": "# Error Submitting\n\nURLScan will respond with an error if the domain cannot be resolved, or if the domain owner has requested that their domain not be scanned (Like Facebook, or Linkedin).\n\nResults indicating this will be returned.",
+      "position": [
+        180.0,
+        945.0
+      ],
+      "guid": "de45e2923ca956417be7627fdd471cbd"
+    },
+    {
+      "content": "# Getting the Results\n\nAfter submitting the URL, URLScan will provide a unique ID. We can use this to check on the status of the scan, and retrieve the results.\n\nThese results may include screenshots of the scanned URL. These will also be downloaded and made available to the parent story with the results of the scan.",
+      "position": [
+        930.0,
+        765.0
+      ],
+      "guid": "a0ddbde6fa5a83412aefca8d2ae225a8"
+    }
+  ],
+  "links": [
+    {
+      "source": 0,
+      "receiver": 2
+    },
+    {
+      "source": 2,
+      "receiver": 3
+    },
+    {
+      "source": 3,
+      "receiver": 5
+    },
+    {
+      "source": 3,
+      "receiver": 4
+    },
+    {
+      "source": 4,
+      "receiver": 6
+    },
+    {
+      "source": 5,
+      "receiver": 8
+    },
+    {
+      "source": 8,
+      "receiver": 13
+    },
+    {
+      "source": 8,
+      "receiver": 12
+    },
+    {
+      "source": 9,
+      "receiver": 10
+    },
+    {
+      "source": 10,
+      "receiver": 11
+    },
+    {
+      "source": 11,
+      "receiver": 7
+    },
+    {
+      "source": 12,
+      "receiver": 9
+    },
+    {
+      "source": 13,
+      "receiver": 14
+    }
+  ],
+  "diagram_layout": "{\"e78bd3ce07782741df5a2bb712778989\":[705,210],\"c8635906cc3c14156a81ee1f2bd995e9\":[435,210],\"fec7613cc87b536fc767713dd1732b00\":[705,285],\"57d4154aa702169f487ed4a182cc54ae\":[705,375],\"8e0ecc2f50d184d62f65bb4778b47449\":[1290,465],\"6c7c8c80a21299f4cefbb479671e01d1\":[705,465],\"1908c69de189da7c31910f7f67d13e0d\":[1290,915],\"1ed714775bdcaddb7debc277f50658b2\":[705,930],\"b28505eb27045252ff1a21839329feed\":[705,540],\"fae902d31a00f77c77184db1156e75f5\":[705,690],\"727f48d4d7c517e3c2dbd5513490ac3a\":[705,765],\"5daf9afd359f77525eada5693b032228\":[705,855],\"cfec2b687cd263265924cfc3f8e7f7f5\":[705,615],\"9fa90d9beb9953cd2444e4bfccd2cfff\":[465,615],\"5494528700ae2fc4c813fb1b18b18d58\":[465,930]}",
+  "send_to_story_enabled": true,
+  "entry_agent_guid": "e78bd3ce07782741df5a2bb712778989",
+  "exit_agent_guids": [
+    "1908c69de189da7c31910f7f67d13e0d",
+    "1ed714775bdcaddb7debc277f50658b2",
+    "5494528700ae2fc4c813fb1b18b18d58"
+  ],
+  "exit_agent_guid": "1908c69de189da7c31910f7f67d13e0d",
+  "send_to_stories": [],
+  "form": {
+    "name": "Submit URL",
+    "description": "Submit a URL",
+    "fields": [
+      {
+        "name": "Url",
+        "description": "Submit URL for scanning",
+        "required": true,
+        "type": "URL",
+        "multi_select": true,
+        "options": [
+          "Yes",
+          "No"
+        ],
+        "ranking": 0,
+        "max_characters": null
+      }
+    ],
+    "visibility": "world",
+    "agent_guid": "e78bd3ce07782741df5a2bb712778989",
+    "success_message": "Thank you for your submission"
+  }
+}

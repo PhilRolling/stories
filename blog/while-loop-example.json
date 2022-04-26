@@ -1,0 +1,250 @@
+{
+  "schema_version": 4,
+  "name": "While Loop Example",
+  "description": null,
+  "guid": "a52f0e8eaea173ea2a464dfab0f66d61",
+  "exported_at": "2022-04-26T14:13:26Z",
+  "agents": [
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get Search Status",
+      "disabled": false,
+      "guid": "ac020ec1f081461efe99b9697de6b122",
+      "options": {
+        "url": "https://{{ .RESOURCE.splunk_domain }}:8089/services/search/jobs/{{.search_splunk.body.sid}}?output_mode=json",
+        "content_type": "json",
+        "method": "get",
+        "disable_ssl_verification": "true",
+        "log_error_on_status": []
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Search Still in Progress",
+      "disabled": false,
+      "guid": "2df66db93f05f985593c430ca236b07a",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "RUNNING|FINALIZING|PARSING",
+            "path": "{{.get_search_status.body.entry[0].content.dispatchState}}"
+          },
+          {
+            "type": "field<value",
+            "value": "5",
+            "path": "{{.set_counter.count}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Delay Event",
+      "disabled": false,
+      "guid": "dba6afc2d3401e7320f7a398b875812e",
+      "options": {
+        "mode": "delay",
+        "seconds": "10"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Done",
+      "disabled": false,
+      "guid": "b3432b066d6f77f8aa5531a3f92da5c7",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "DONE",
+            "path": "{{.get_search_status.body.entry[0].content.dispatchState}}"
+          },
+          {
+            "type": "field>=value",
+            "value": "6",
+            "path": "{{.set_counter.count}}"
+          }
+        ],
+        "must_match": "1"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get Splunk Results",
+      "disabled": false,
+      "guid": "90b9368fb397c82634245670ec1f7f0d",
+      "options": {
+        "url": "https://{{ .RESOURCE.splunk_domain }}:8089/services/search/jobs/{{.search_splunk.body.sid}}/results?output_mode=json&count=1000",
+        "content_type": "json",
+        "method": "get",
+        "disable_ssl_verification": "true",
+        "log_error_on_status": []
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Search Splunk",
+      "disabled": false,
+      "guid": "4b5a327b3187fae76d259f7c60642cd3",
+      "options": {
+        "url": "https://{{ .RESOURCE.splunk_domain }}:8089/services/search/jobs",
+        "content_type": "form",
+        "method": "post",
+        "payload": {
+          "search": "{{.webhook_agent.search}}",
+          "output_mode": "json"
+        },
+        "headers": {
+          "Authorization": "Basic {{ .CREDENTIAL.tinesio_splunk }}"
+        },
+        "disable_ssl_verification": "true",
+        "log_error_on_status": []
+      },
+      "schedule": [],
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Search Splunk",
+      "disabled": false,
+      "guid": "621f474059f3df0c253305d240b23966",
+      "options": {
+        "story": "{{STORY.while_loop_example}}",
+        "payload": {
+          "search": "search source=proxy host=webproxy sourcetype=Bluecoat s_ip=* prontomedwork.com.br | table s_ip _time c_ip cs_host cs_method cs_uri_path sc_status cs_Referer cs_User_Agent _raw"
+        },
+        "send_payload_as_body": "false"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::WebhookAgent",
+      "name": "Webhook Agent",
+      "disabled": false,
+      "guid": "83aeaff3a0a013e222428ef432a1652f",
+      "options": {
+        "secret": "8e6d2742ae737127888d1564e98f3ef1",
+        "verbs": "get,post",
+        "include_headers": "false",
+        "path": "72f4edb4b1ab2442bb59cc3028777668"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Return Results",
+      "disabled": false,
+      "guid": "0c270539cc81c285279fab7143f5b53d",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "results": "{{.get_splunk_results.body.results | as_object }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "set counter",
+      "disabled": false,
+      "guid": "b024b66924874902e21e9245270969e6",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "count": "{{.set_counter.count | plus: 1}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "HTTP Request Action",
+      "disabled": false,
+      "guid": "ee0110a9c6d23c1d57a0d18492d97feb",
+      "options": {
+        "url": "https://empty-fern-8732.tines.com/example-echo",
+        "content_type": "json",
+        "method": "post",
+        "payload": {
+          "key": "value",
+          "array_example": [
+            "\"foo\"",
+            "\"bar\""
+          ],
+          "object_example": {
+            "key": "value"
+          }
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    }
+  ],
+  "diagram_notes": [],
+  "links": [
+    {
+      "source": 0,
+      "receiver": 9
+    },
+    {
+      "source": 1,
+      "receiver": 2
+    },
+    {
+      "source": 2,
+      "receiver": 0
+    },
+    {
+      "source": 3,
+      "receiver": 4
+    },
+    {
+      "source": 4,
+      "receiver": 8
+    },
+    {
+      "source": 5,
+      "receiver": 0
+    },
+    {
+      "source": 7,
+      "receiver": 5
+    },
+    {
+      "source": 9,
+      "receiver": 1
+    },
+    {
+      "source": 9,
+      "receiver": 3
+    }
+  ],
+  "diagram_layout": "{\"ac020ec1f081461efe99b9697de6b122\":[240,105],\"2df66db93f05f985593c430ca236b07a\":[240,285],\"dba6afc2d3401e7320f7a398b875812e\":[240,405],\"b3432b066d6f77f8aa5531a3f92da5c7\":[465,285],\"90b9368fb397c82634245670ec1f7f0d\":[465,405],\"4b5a327b3187fae76d259f7c60642cd3\":[240,15],\"621f474059f3df0c253305d240b23966\":[-15,-75],\"83aeaff3a0a013e222428ef432a1652f\":[240,-75],\"0c270539cc81c285279fab7143f5b53d\":[465,495],\"b024b66924874902e21e9245270969e6\":[240,180],\"ee0110a9c6d23c1d57a0d18492d97feb\":[0,15]}",
+  "send_to_story_enabled": true,
+  "entry_agent_guid": "83aeaff3a0a013e222428ef432a1652f",
+  "exit_agent_guids": [
+    "0c270539cc81c285279fab7143f5b53d"
+  ],
+  "exit_agent_guid": "0c270539cc81c285279fab7143f5b53d",
+  "send_to_stories": [],
+  "form": {
+    "name": "While Loop Example Form",
+    "description": "",
+    "fields": [],
+    "visibility": "tenant",
+    "agent_guid": null,
+    "success_message": "Thank you for your submission"
+  }
+}

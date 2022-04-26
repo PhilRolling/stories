@@ -1,0 +1,529 @@
+{
+  "schema_version": 4,
+  "name": "StS Analyse File in VirusTotal",
+  "description": null,
+  "guid": "39325440d78324010a25931e5f34d1af",
+  "exported_at": "2022-04-26T14:13:50Z",
+  "agents": [
+    {
+      "type": "Agents::WebhookAgent",
+      "name": "Receive Hash",
+      "disabled": false,
+      "guid": "21f38ce8a3944689384a3ced91d5a627",
+      "options": {
+        "secret": "29343be8e97068fb39b8e282fdb7acaa",
+        "verbs": "get,post",
+        "path": "86191dd90f6893b3b62034e90206b044"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Analysis Results",
+      "disabled": false,
+      "guid": "f2fbf31d1f715a9ad2c6dc708d5620b5",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "malicious": "{% if .search_hash_in_virustotal.body.data.attributes.last_analysis_stats.malicious > 0 or .search_hash_in_virustotal.body.data.attributes.last_analysis_stats.suspicious > 0 %}true{% else %}false{% endif %}",
+          "number_malicious": "{{.search_hash_in_virustotal.body.data.attributes.last_analysis_stats.malicious | plus: .search_hash_in_virustotal.body.data.attributes.last_analysis_stats.suspicious}}",
+          "analysis_date": "{{.search_hash_in_virustotal.body.data.attributes.last_analysis_date | date: '%Y-%m-%d %H:%M:%SZ'}}",
+          "hash": "{{.receive_hash.body.hash}}",
+          "analysis_link": "https://virustotal.com/gui/file/{{.receive_hash.body.hash}}/detection",
+          "verdicts": "{% capture results%}[{% for scan in .search_hash_in_virustotal.body.data.attributes.last_analysis_results %}{% if scan[1].category == 'malicious' or scan[1].category == 'suspicious'%} {\"Engine\": \"{{scan[0]}}\", \"Verdict\": \"{{scan[1].result}}\"},{% endif %}{% endfor %}]{% endcapture %}{{ results | replace: ',]',' ]'  | json_parse | as_object }}",
+          "scan_engine": "virustotal"
+        },
+        "manual_time": "30"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Search Hash in VirusTotal",
+      "disabled": false,
+      "guid": "c59029d7eda9ee040f9108f6ecf41b69",
+      "options": {
+        "url": "https://www.virustotal.com/api/v3/files/{{.receive_hash.body.hash}}",
+        "content_type": "json",
+        "method": "get",
+        "payload": {},
+        "headers": {
+          "x-apikey": "{{.CREDENTIAL.virustotal_pr}}"
+        },
+        "retry_on_status": [
+          "429"
+        ],
+        "manual_time": "60"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "File Found",
+      "disabled": false,
+      "guid": "b7db5086244390573f169d2c16a4c232",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "200",
+            "path": "{{.search_hash_in_virustotal.status}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "File Not Found and Submit",
+      "disabled": false,
+      "guid": "c61a44e6a2e30c05085ecf7ef0335c46",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "not found",
+            "path": "{{.search_hash_in_virustotal.body.error.message }}"
+          },
+          {
+            "type": "field==value",
+            "value": "true",
+            "path": "{{.receive_hash.body.submit_if_not_found}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Submit File to VirusTotal",
+      "disabled": false,
+      "guid": "c1e07f0ad39235cafb5721a7edd0636b",
+      "options": {
+        "url": "https://www.virustotal.com/api/v3/files",
+        "content_type": "data",
+        "method": "post",
+        "payload": {
+          "file": {
+            "filename": "{{.receive_hash.body.filename}}",
+            "contents": "{{.receive_hash.body.contents | base64_decode}}"
+          }
+        },
+        "headers": {
+          "x-apikey": "{{.CREDENTIAL.virustotal_pr}}"
+        },
+        "retry_on_status": [
+          "429"
+        ],
+        "manual_time": "60"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "File Not Found and No Submit",
+      "disabled": false,
+      "guid": "5718940d374d04d5c620eaa35c676bf8",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "not found",
+            "path": "{{.search_hash_in_virustotal.body.error.message }}"
+          },
+          {
+            "type": "field!=value",
+            "value": "true",
+            "path": "{{.receive_hash.body.submit_if_not_found}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Delay Event",
+      "disabled": false,
+      "guid": "ab12a98adafb57af8d5422d17fcfb7c5",
+      "options": {
+        "mode": "delay",
+        "seconds": "10",
+        "expected_update_period_in_days": "2"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Search Hash in VirusTotal",
+      "disabled": false,
+      "guid": "7bcffb806a61ae010df343a109b2487e",
+      "options": {
+        "url": "https://www.virustotal.com/api/v3/analyses/{{.submit_file_to_virustotal.body.data.id}}",
+        "content_type": "json",
+        "method": "get",
+        "payload": {},
+        "headers": {
+          "x-apikey": "{{.CREDENTIAL.virustotal_pr}}"
+        },
+        "retry_on_status": [
+          "429"
+        ],
+        "manual_time": "90"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Scan Not Complete",
+      "disabled": false,
+      "guid": "fb8126aa3e3717792e1d293d9c2b0c72",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "queued",
+            "path": "{{.search_hash_in_virustotal.body.data.attributes.status}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Increment Counter",
+      "disabled": false,
+      "guid": "31c58d4ee03fa644efdd13298d7778de",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "counter": "{{ .increment_counter | plus: 1}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Counter More Than 20",
+      "disabled": false,
+      "guid": "c8eac293e35df89282cf15686fee4ac3",
+      "options": {
+        "rules": [
+          {
+            "type": "field>value",
+            "value": "20",
+            "path": "{{.increment_counter.counter}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Counter Less Than 20",
+      "disabled": false,
+      "guid": "61bdff2be85eea04eafd619ca4e2d4fc",
+      "options": {
+        "rules": [
+          {
+            "type": "field<=value",
+            "value": "20",
+            "path": "{{.increment_counter.counter}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Delay Event",
+      "disabled": false,
+      "guid": "1098c09964067989604d747ba706f818",
+      "options": {
+        "mode": "delay",
+        "seconds": "10",
+        "expected_update_period_in_days": "2"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Error Results",
+      "disabled": false,
+      "guid": "19ce51e61fe434edaf55479cdb3244f4",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "malicious": "Error Submitting to VirusTotal",
+          "number_malicious": "N/A",
+          "analysis_date": "N/A",
+          "hash": "{{.receive_hash.body.hash}}",
+          "analysis_link": "N/A",
+          "verdicts": [],
+          "scan_engine": "virustotal"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Analysis Results",
+      "disabled": false,
+      "guid": "28a3b6c2a57d2f73509db204f7aaec7a",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "malicious": "Unknown - File not found in VirusTotal",
+          "number_malicious": "N/A",
+          "analysis_date": "N/A",
+          "hash": "{{.receive_hash.body.hash}}",
+          "analysis_link": "N/A",
+          "verdicts": [],
+          "scan_engine": "virustotal"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Scan Complete",
+      "disabled": false,
+      "guid": "b929dea730709e4ea7c7ac210f205418",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "completed",
+            "path": "{{.search_hash_in_virustotal.body.data.attributes.status}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Error Scanning",
+      "disabled": false,
+      "guid": "9f9b40aa2fcf6dd200f504d8fa7f3806",
+      "options": {
+        "rules": [
+          {
+            "type": "field==value",
+            "value": "queued",
+            "path": "{{.search_hash_in_virustotal.body.data.attributes.status}}"
+          },
+          {
+            "type": "field==value",
+            "value": "completed",
+            "path": "{{.search_hash_in_virustotal.body.data.attributes.status}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Analysis Results",
+      "disabled": false,
+      "guid": "00487180c07e73453411d8b7e07b3696",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "malicious": "{% if .search_hash_in_virustotal.body.data.attributes.last_analysis_stats.malicious > 0 or .search_hash_on_virustotal.body.data.attributes.last_analysis_stats.suspicious > 0 %}true{% else %}false{% endif %}",
+          "number_malicious": "{{.search_hash_in_virustotal.body.data.attributes.last_analysis_stats.malicious | plus: .search_hash_on_virustotal.body.data.attributes.last_analysis_stats.suspicious}}",
+          "analysis_date": "{{.search_hash_in_virustotal.body.data.attributes.date | date: '%Y-%m-%d %H:%M:%SZ'}}",
+          "hash": "{{.receive_hash.body.hash}}",
+          "analysis_link": "https://virustotal.com/gui/file/{{.receive_hash.body.hash}}/detection",
+          "verdicts": "{% capture results%}[{% for scan in .search_hash_in_virustotal.body.data.attributes.last_analysis_results %}{% if scan[1].category == 'malicious' or scan[1].category == 'suspicious'%} {\"Engine\": \"{{scan[0]}}\", \"Verdict\": \"{{scan[1].result}}\"},{% endif %}{% endfor %}]{% endcapture %}{{ results | replace: ',]', ' ]'  | json_parse | as_object }}",
+          "scan_engine": "virustotal"
+        },
+        "manual_time": "30"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Send to Story Action",
+      "disabled": false,
+      "guid": "148a2195c47e719972eeab60d0b9f892",
+      "options": {
+        "story": "{{ .STORY.sts_analyse_file_in_virustotal }}",
+        "payload": {
+          "hash": "3529ebd009f345f14756669b5ea8722051e895e0c5d70f4dcda7072988187897",
+          "submit_if_not_found": "false"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Call broke",
+      "disabled": false,
+      "guid": "c75f71fbc0a2ac09608248e498f30ed9",
+      "options": {
+        "rules": [
+          {
+            "type": "!regex",
+            "value": "not found",
+            "path": "{{.search_hash_in_virustotal.body.error.message }}"
+          },
+          {
+            "type": "field==value",
+            "value": "404",
+            "path": "{{.search_hash_in_virustotal.status}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    }
+  ],
+  "diagram_notes": [
+    {
+      "content": "# Checking the Hash\n\nFirst we can search for the hash in VirusTotal and see if it is has been scanned before.",
+      "position": [
+        945.0,
+        240.0
+      ],
+      "guid": "26bee754b976b4f128d7059dd7da1a17"
+    },
+    {
+      "content": "# File Found!\n\nIf the file is found, we can go straight to the Build Results Action to extract relevant information and return it to the parent Story.",
+      "position": [
+        1035.0,
+        780.0
+      ],
+      "guid": "a50f8419cb34d76f2fee65d5932f9e2b"
+    },
+    {
+      "content": "# File Not Found\n\nIf the file has not been previously seen in VirusTotal then we can submit it, wait for the scan to complete, and then Build Results and return the analysis to the parent Story.\n\nIf this scan results in an error, then some information reflecting this will be returned.\n\nThis will only occur if the field 'submit_if_not_found' is explicitly set to 'true' in the parent Send to Story Action.",
+      "position": [
+        675.0,
+        465.0
+      ],
+      "guid": "d75aa09bc12b77fad517f54df605f7c1"
+    },
+    {
+      "content": "# File Not Found\n\nIf the user has indicated that they do not want the file submitted to VirusTotal either by explicitly setting 'submit_if_not_found' to 'false, or by leaving out that field entirely, then we will bypass any further analysis.\n\nThe Build Analysis Results Action will contain some information indicating that the file hash was not found, and the file was not submitted.",
+      "position": [
+        -315.0,
+        495.0
+      ],
+      "guid": "5727dc68fcee0cff43c7d3df98ca4ef4"
+    }
+  ],
+  "links": [
+    {
+      "source": 0,
+      "receiver": 2
+    },
+    {
+      "source": 2,
+      "receiver": 6
+    },
+    {
+      "source": 2,
+      "receiver": 4
+    },
+    {
+      "source": 2,
+      "receiver": 3
+    },
+    {
+      "source": 2,
+      "receiver": 20
+    },
+    {
+      "source": 3,
+      "receiver": 1
+    },
+    {
+      "source": 4,
+      "receiver": 5
+    },
+    {
+      "source": 5,
+      "receiver": 7
+    },
+    {
+      "source": 6,
+      "receiver": 15
+    },
+    {
+      "source": 7,
+      "receiver": 8
+    },
+    {
+      "source": 8,
+      "receiver": 17
+    },
+    {
+      "source": 8,
+      "receiver": 16
+    },
+    {
+      "source": 8,
+      "receiver": 9
+    },
+    {
+      "source": 9,
+      "receiver": 10
+    },
+    {
+      "source": 10,
+      "receiver": 11
+    },
+    {
+      "source": 10,
+      "receiver": 12
+    },
+    {
+      "source": 11,
+      "receiver": 14
+    },
+    {
+      "source": 12,
+      "receiver": 13
+    },
+    {
+      "source": 13,
+      "receiver": 8
+    },
+    {
+      "source": 16,
+      "receiver": 18
+    },
+    {
+      "source": 17,
+      "receiver": 14
+    }
+  ],
+  "diagram_layout": "{\"21f38ce8a3944689384a3ced91d5a627\":[705,240],\"f2fbf31d1f715a9ad2c6dc708d5620b5\":[960,1125],\"c59029d7eda9ee040f9108f6ecf41b69\":[705,315],\"b7db5086244390573f169d2c16a4c232\":[960,405],\"c61a44e6a2e30c05085ecf7ef0335c46\":[435,405],\"c1e07f0ad39235cafb5721a7edd0636b\":[435,495],\"5718940d374d04d5c620eaa35c676bf8\":[-30,405],\"ab12a98adafb57af8d5422d17fcfb7c5\":[435,570],\"7bcffb806a61ae010df343a109b2487e\":[435,645],\"fb8126aa3e3717792e1d293d9c2b0c72\":[435,735],\"31c58d4ee03fa644efdd13298d7778de\":[435,810],\"c8eac293e35df89282cf15686fee4ac3\":[210,885],\"61bdff2be85eea04eafd619ca4e2d4fc\":[435,885],\"1098c09964067989604d747ba706f818\":[435,960],\"19ce51e61fe434edaf55479cdb3244f4\":[210,1125],\"28a3b6c2a57d2f73509db204f7aaec7a\":[-30,1125],\"b929dea730709e4ea7c7ac210f205418\":[660,735],\"9f9b40aa2fcf6dd200f504d8fa7f3806\":[195,735],\"00487180c07e73453411d8b7e07b3696\":[660,1125],\"148a2195c47e719972eeab60d0b9f892\":[195,285],\"c75f71fbc0a2ac09608248e498f30ed9\":[-270,405]}",
+  "send_to_story_enabled": true,
+  "entry_agent_guid": "21f38ce8a3944689384a3ced91d5a627",
+  "exit_agent_guids": [
+    "f2fbf31d1f715a9ad2c6dc708d5620b5",
+    "19ce51e61fe434edaf55479cdb3244f4",
+    "28a3b6c2a57d2f73509db204f7aaec7a",
+    "00487180c07e73453411d8b7e07b3696"
+  ],
+  "exit_agent_guid": "f2fbf31d1f715a9ad2c6dc708d5620b5",
+  "send_to_stories": [],
+  "form": {
+    "name": "New story for martin@tines.io Form",
+    "description": "",
+    "fields": [],
+    "visibility": "tenant",
+    "agent_guid": null,
+    "success_message": "Thank you for your submission"
+  }
+}

@@ -1,0 +1,1261 @@
+{
+  "schema_version": 4,
+  "name": "Loops & Liquid",
+  "description": null,
+  "guid": "6bc188768d380686d0c1a4c3316196fd",
+  "exported_at": "2022-04-26T14:13:18Z",
+  "agents": [
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "List Example",
+      "disabled": false,
+      "guid": "7dad8372878655c47a5c3b3ded791ab8",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ]
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Explode",
+      "disabled": false,
+      "guid": "6f16371bca15a818a1390c47047f2a18",
+      "options": {
+        "mode": "explode",
+        "path": "{{list_example}}",
+        "to": "individual_item"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Delay",
+      "disabled": false,
+      "guid": "c10b14c9f1c0ff5850110f4b1576c784",
+      "options": {
+        "mode": "delay",
+        "seconds": "{{explode.index | times: 5}}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get 10 Stories",
+      "disabled": false,
+      "guid": "9101004c1fdcc490b7c6dc068d2c2660",
+      "options": {
+        "url": "https://{{ .RESOURCE.tines_domain }}/api/v1/stories?per_page=10",
+        "content_type": "json",
+        "method": "get",
+        "headers": {
+          "x-user-email": "{{ .RESOURCE.tines_api_email }}",
+          "x-user-token": "{{ .CREDENTIAL.tines_user_token }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Has More Pages",
+      "disabled": false,
+      "guid": "bd55692475898616187443baed65528a",
+      "options": {
+        "rules": [
+          {
+            "type": "!regex",
+            "path": "{{ .get_10_stories.body.meta.next_page }}",
+            "value": "^$"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Explode Stories",
+      "disabled": false,
+      "guid": "fec6d3cc5d1753451ea6302700199c6d",
+      "options": {
+        "mode": "explode",
+        "path": "{{.get_10_stories.body.stories}}",
+        "to": "story"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get 10 Stories",
+      "disabled": false,
+      "guid": "c59e4586464e4578600e9e0b7805d89a",
+      "options": {
+        "url": "{{ .get_10_stories.body.meta.next_page }}",
+        "content_type": "json",
+        "method": "get",
+        "headers": {
+          "x-user-email": "{{ .RESOURCE.tines_api_email }}",
+          "x-user-token": "{{ .CREDENTIAL.tines_user_token }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get 10 Stories",
+      "disabled": false,
+      "guid": "4bc196329358df831596d0461f6d78d4",
+      "options": {
+        "url": "https://{{ .RESOURCE.tines_domain }}/api/v1/stories?per_page=10",
+        "content_type": "json",
+        "method": "get",
+        "headers": {
+          "x-user-email": "{{ .RESOURCE.tines_api_email }}",
+          "x-user-token": "{{ .CREDENTIAL.tines_user_token }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Generate Page Numbers",
+      "disabled": false,
+      "guid": "60f16d94954d10c0785d000e7dfbb730",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "pages": "{% capture array %}{% for i in (1..{{.get_10_stories.body.meta.pages}}) %}{{i}},{% endfor %}{% endcapture %}{{array | split: ',' | as_object }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Explode Pages",
+      "disabled": false,
+      "guid": "537e827cb746d3c525ae84f9cd58b966",
+      "options": {
+        "mode": "explode",
+        "path": "{{.generate_page_numbers.pages }}",
+        "to": "page_num"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get Page",
+      "disabled": false,
+      "guid": "00406665eb73871704e77d4f3e8b565e",
+      "options": {
+        "url": "https://{{ .RESOURCE.tines_domain }}/api/v1/stories?per_page=10&page={{.explode_pages.page_num }}",
+        "content_type": "json",
+        "method": "get",
+        "headers": {
+          "x-user-email": "{{ .RESOURCE.tines_api_email }}",
+          "x-user-token": "{{ .CREDENTIAL.tines_user_token }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Where Thomas",
+      "disabled": false,
+      "guid": "04639c32580c64df0fd028bdba50a377",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "message": "{{.array_of_objects.people | where: 'name', 'thomas' | as_object}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Where Eoin, get email",
+      "disabled": false,
+      "guid": "ca10581a48f1dd253ce465363b3f819f",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "message": "{{.array_of_objects.people | where: 'name', 'eoin' | get: 'email' }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "JSONpath Example",
+      "disabled": false,
+      "guid": "04b9de656ad45e0e7b9c906165865dbd",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "message": {
+            "users": [
+              {
+                "id": 2,
+                "email": "alice@tines.xyz",
+                "created_at": "2019-07-08T14:16:11.967Z",
+                "updated_at": "2019-10-31T21:40:52.682Z",
+                "admin": false,
+                "story_count": 0,
+                "first_name": "Alice",
+                "last_name": "Smith",
+                "last_seen": "2019-10-31T21:40:42.000Z"
+              },
+              {
+                "id": 3,
+                "email": "joe@tines.xyz",
+                "created_at": "2019-09-11T14:46:37.880Z",
+                "updated_at": "2019-09-27T20:45:46.527Z",
+                "admin": false,
+                "story_count": 3,
+                "first_name": "Joe",
+                "last_name": "Bloggs",
+                "last_seen": "2019-09-27T20:45:46.000Z"
+              }
+            ],
+            "meta": {
+              "current_page": "https://demo.tines.xyz/api/v1/admin/users?page=1&per_page=20",
+              "previous_page": null,
+              "next_page": null,
+              "per_page": 20,
+              "pages": 1,
+              "count": 2
+            }
+          }
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "$.message.users[*].email",
+      "disabled": false,
+      "guid": "29e66000bff23b268f24da3818acd27b",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "message": "{{.event_transform_action | jsonpath: '$.message.users[*].email' | as_object}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "*.email",
+      "disabled": false,
+      "guid": "578ad38843ed095415d06794904cee88",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "message": "{{ .jsonpath_example | jsonpath: '*.email' | as_object }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Array of Objects",
+      "disabled": false,
+      "guid": "59b631a338b6de8fe678fbfe27dc9cb6",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "people": [
+            {
+              "name": "thomas",
+              "email": "thomas@tines.io"
+            },
+            {
+              "name": "thomas",
+              "email": "twang@tines.io"
+            },
+            {
+              "name": "eoin",
+              "email": "eoin@tines.io"
+            }
+          ]
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Array of Objects",
+      "disabled": false,
+      "guid": "4ad9a19c92fb24cdd57370b216cb5a1b",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "people": [
+            {
+              "name": "thomas",
+              "email": "thomas@tines.io"
+            },
+            {
+              "name": "thomas",
+              "email": "twang@tines.io"
+            },
+            {
+              "name": "eoin",
+              "email": "eoin@tines.io"
+            }
+          ]
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Map",
+      "disabled": false,
+      "guid": "a45dc3384395873e41f3443d0d52a4c5",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "results": "{{array_of_objects.people | map: 'email' | as_object}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get Search Status",
+      "disabled": false,
+      "guid": "b1499f5f4ed9b2912878eec54893358a",
+      "options": {
+        "url": "https://{{ .RESOURCE.splunk_domain }}:8089/services/search/jobs/{{.search_splunk.body.sid}}?output_mode=json",
+        "content_type": "json",
+        "method": "get",
+        "disable_ssl_verification": "true",
+        "log_error_on_status": []
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Search Still in Progress",
+      "disabled": false,
+      "guid": "dcb6f215ce2c581a7bc0378fd9f26abc",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "RUNNING|FINALIZING|PARSING",
+            "path": "{{.get_search_status.body.entry[0].content.dispatchState}}"
+          },
+          {
+            "type": "field<value",
+            "value": "5",
+            "path": "{{.set_counter.count}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Delay Event",
+      "disabled": false,
+      "guid": "03681c33236135c091527c022c846f28",
+      "options": {
+        "mode": "delay",
+        "seconds": "10"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Done",
+      "disabled": false,
+      "guid": "99eabd1376ed9a2ba44cd1ba09aa6c64",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "DONE",
+            "path": "{{.get_search_status.body.entry[0].content.dispatchState}}"
+          },
+          {
+            "type": "field>=value",
+            "value": "6",
+            "path": "{{.set_counter.count}}"
+          }
+        ],
+        "must_match": "1"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get Splunk Results",
+      "disabled": false,
+      "guid": "f2eebc771090097e0e4b57a9a522b239",
+      "options": {
+        "url": "https://{{ .RESOURCE.splunk_domain }}:8089/services/search/jobs/{{.search_splunk.body.sid}}/results?output_mode=json&count=1000",
+        "content_type": "json",
+        "method": "get",
+        "disable_ssl_verification": "true",
+        "log_error_on_status": []
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Search Splunk",
+      "disabled": false,
+      "guid": "667d57ef902db0d06995a7d28c8f5783",
+      "options": {
+        "url": "https://{{ .RESOURCE.splunk_domain }}:8089/services/search/jobs",
+        "content_type": "form",
+        "method": "post",
+        "payload": {
+          "search": "{{.webhook_agent.search}}",
+          "output_mode": "json"
+        },
+        "headers": {
+          "Authorization": "Basic {{ .CREDENTIAL.tinesio_splunk }}"
+        },
+        "disable_ssl_verification": "true",
+        "log_error_on_status": []
+      },
+      "schedule": [],
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::WebhookAgent",
+      "name": "Webhook Agent",
+      "disabled": false,
+      "guid": "8ed0831065c0637af916ddf0312dcb0f",
+      "options": {
+        "secret": "8e6d2742ae737127888d1564e98f3ef1",
+        "verbs": "get,post",
+        "include_headers": "false",
+        "path": "5ff5dca055f491f02f433d9bdfc6cb34"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Return Results",
+      "disabled": false,
+      "guid": "972f792c1e70b7f4ef39b27463237ac9",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "results": "{{.get_splunk_results.body.results | as_object }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "set counter",
+      "disabled": false,
+      "guid": "850bc67b9c3f81592ffdf4932515d6e6",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "count": "{{.set_counter.count | plus: 1}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Get Date and Timestamp Examples",
+      "disabled": false,
+      "guid": "e937defb42ce79180bf0f5e188f79cd0",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "epoch": "{{\"now\" | date: '%s' }}",
+          "milliseconds_since_1979": "{{\"now\" | date: '%s' | times: 1000 }}",
+          "YYYYMMDD": "{{\"now\" | date: '%Y-%m-%d' }}",
+          "YYYYMMDDhhmmssz": "{{\"now\" | date: '%Y-%m-%dT%l:%M:%S%z' }}",
+          "day_month_date": "{{\"now\" | date: '%A, %b %d' }}",
+          "24_hours_ago": "{{\"now\" | date: '%s' | minus: 86400 | date: '%Y-%m-%dT%l:%M:%S%z' }}",
+          "7_days_ago": "{{\"now\" | date: '%s' | minus: 604800  | date: '%Y-%m-%d' }}",
+          "further_examples": "check out https://www.foragoodstrftime.com/#reference"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Timezone",
+      "disabled": false,
+      "guid": "036c648e4e3aa24bc98c81537c122e52",
+      "options": {
+        "mode": "message_only",
+        "PST": "{{\"now\" | date: '%s' | minus: 28800 | date: '%Y-%m-%dT%H:%M:%S'}}",
+        "EST": "{{\"now\" | date: '%s' | minus: 18000 | date: '%Y-%m-%dT%H:%M:%S'}}",
+        "PST_24_hours_ago": "{{\"now\" | date: '%s' | minus: 28800 | minus: 86400 | date: '%Y-%m-%dT%H:%M:%S'}}",
+        "EST_24_hours_ago": "{{\"now\" | date: '%s' | minus: 18000 | minus: 86400 | date: '%Y-%m-%dT%H:%M:%S'}}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Start",
+      "disabled": false,
+      "guid": "c0c159ee5783b27ef1d01273c928330b",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "message": "This is an automatically generated message from Tines"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Delay",
+      "disabled": false,
+      "guid": "59e8a956584105e87e21ddd82a01c0a0",
+      "options": {
+        "mode": "delay",
+        "seconds": 1
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Delay",
+      "disabled": false,
+      "guid": "11f9ca736cbbb2510e6f6d5f296b5c28",
+      "options": {
+        "mode": "delay",
+        "seconds": 3
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Delay",
+      "disabled": false,
+      "guid": "80cec7ab30c3edb8fdc209365d1f21e3",
+      "options": {
+        "mode": "delay",
+        "seconds": 5
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Implode",
+      "disabled": false,
+      "guid": "dfd1af9be0e2c7a74d96609bce86be33",
+      "options": {
+        "mode": "implode",
+        "guid_path": "{%story_run_guid%}",
+        "size_path": "3"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Results",
+      "disabled": false,
+      "guid": "ec48fc4d3b2ea42b4bf9b481ccf4d8a1",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "message": "This is an automatically generated message from Tines"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Results",
+      "disabled": false,
+      "guid": "fd141bf8e0e04e7c6c899dcbf61b6a15",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "message": "This is an automatically generated message from Tines"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Results",
+      "disabled": false,
+      "guid": "2ddbc166bf98df68215eb076432ce95a",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "message": "This is an automatically generated message from Tines"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Explode IPs",
+      "disabled": false,
+      "guid": "84891797205fe196b56325502f2d86a0",
+      "options": {
+        "mode": "explode",
+        "path": "{{extract_ip_addresses.ips}}",
+        "to": "ip"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Search IP in VT",
+      "disabled": false,
+      "guid": "cb86e59bc8f22a119ac0956f55bfb8eb",
+      "options": {
+        "url": "https://www.virustotal.com/api/v3/ip_addresses/{{explode_ips.ip}}",
+        "method": "get",
+        "payload": {},
+        "headers": {
+          "x-apikey": "{{.CREDENTIAL.virustotal}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Implode",
+      "disabled": false,
+      "guid": "22df0dcb9f58e95582bc1908f38e384f",
+      "options": {
+        "mode": "implode",
+        "guid_path": "{{explode_ips.guid}}",
+        "size_path": "{{explode_ips.size}}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EmailAgent",
+      "name": "Email Action",
+      "disabled": false,
+      "guid": "bb25c162a0467c84ad34cf9b09cbf8c4",
+      "options": {
+        "recipients": [
+          "twang@tines.io"
+        ],
+        "subject": "Analyzed IPs",
+        "body": "{%for item in implode%}IP Address: {{item.explode_ips.ip}}<br>VirusTotal Score: {{item.search_ip_in_vt.body.data.attributes.last_analysis_stats.malicious}}<br><br>{%endfor%}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Extract IP Addresses",
+      "disabled": false,
+      "guid": "347ae6958d03448efbfa42792e0da066",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "ips": [
+            "79.120.175.134",
+            "43.154.147.35",
+            "190.94.247.218"
+          ]
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Search for IP Address in VirusTotal",
+      "disabled": false,
+      "guid": "ffc7fbc4e0aac563c4fa083f2cba66a1",
+      "options": {
+        "url": "https://www.virustotal.com/api/v3/ip_addresses/43.154.147.35",
+        "method": "get",
+        "payload": {},
+        "headers": {
+          "x-apikey": "{{.CREDENTIAL.virustotal}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Loop through Object",
+      "disabled": false,
+      "guid": "75082a0e617259b0b115c93c7056ded6",
+      "options": {
+        "mode": "message_only",
+        "loop": "{{search_for_ip_address_in_virustotal.body.data.attributes.last_analysis_results}}",
+        "payload": {
+          "key": "{{LOOP.key}}",
+          "value": "{{LOOP.value | as_object}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EmailAgent",
+      "name": "Email Action",
+      "disabled": false,
+      "guid": "c29ebeac65b1f1c07439d80978c7b0c0",
+      "options": {
+        "recipients": [
+          "<your_email>"
+        ],
+        "subject": "IP Analysis",
+        "body": "{%for item in loop_through_object%}Source: {{item.key}}<br> Result: {{item.value.result}}<br><br>{%endfor%}"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Get 10 Stories",
+      "disabled": false,
+      "guid": "1ad2d06417bbff577756d019a0aee110",
+      "options": {
+        "url": "{{ .pagination_url.url }}",
+        "content_type": "json",
+        "method": "get",
+        "headers": {
+          "x-user-email": "{{ .RESOURCE.tines_api_email }}",
+          "x-user-token": "{{ .CREDENTIAL.tines_user_token }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Pagination URL",
+      "disabled": false,
+      "guid": "e7e0b243b45487bb1cd0ce82318d56fe",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "url": "https://{{ .RESOURCE.tines_domain }}/api/v1/stories?per_page=10"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Pagination URL",
+      "disabled": false,
+      "guid": "1badfde68e1b56ed964a2c638349a50b",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "url": "{{ .get_10_stories.body.meta.next_page }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Has More Pages",
+      "disabled": false,
+      "guid": "65d2bc66d5d8a2a98ef2837f77974535",
+      "options": {
+        "rules": [
+          {
+            "type": "!regex",
+            "path": "{{ .get_10_stories.body.meta.next_page }}",
+            "value": "^$"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Do Something For Each Page Here",
+      "disabled": false,
+      "guid": "43b6657bbc734cae24b4b0dfb17c3709",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "message": "This is an automatically generated message from Tines"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Set Counter",
+      "disabled": false,
+      "guid": "2bc570e13fd200a1598b85eb03848127",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "count": "{{.set_counter.count | plus: 1}}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Start Here",
+      "disabled": false,
+      "guid": "14c022fa2ffbc8886c4841133915bffb",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "message": "This is an automatically generated message from Tines"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "While count is less than or equal to 10",
+      "disabled": false,
+      "guid": "a243df91b92de8bab4a6a84c1b92a254",
+      "options": {
+        "rules": [
+          {
+            "type": "field<=value",
+            "value": "10",
+            "path": "{{set_counter.count}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Delay",
+      "disabled": false,
+      "guid": "9ab7d41e67bf126e12c5708e58c4c4b7",
+      "options": {
+        "mode": "delay",
+        "seconds": 1
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Count is greater than 10",
+      "disabled": false,
+      "guid": "5b041c256e693a8c478057abe5441c5a",
+      "options": {
+        "rules": [
+          {
+            "type": "field>value",
+            "value": "10",
+            "path": "{{set_counter.count}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Do something for each iteration here",
+      "disabled": false,
+      "guid": "fd587297202ab1a8cf90cfd60105a408",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "message": "This is an automatically generated message from Tines"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Break out of Loop",
+      "disabled": false,
+      "guid": "de3215e9087adedec47fd9a5057d1094",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "message": "This is an automatically generated message from Tines"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    }
+  ],
+  "diagram_notes": [
+    {
+      "content": "Explode & Throttle",
+      "position": [
+        217.0,
+        52.0
+      ],
+      "guid": "165508477a9b667ca1b5b346219eacd3"
+    },
+    {
+      "content": "Pagination via next page token",
+      "position": [
+        757.0,
+        547.0
+      ],
+      "guid": "9e1cfd1ac32e6a139b9dea537210f151"
+    },
+    {
+      "content": "Pagination via page number",
+      "position": [
+        1657.0,
+        547.0
+      ],
+      "guid": "0c1975822bda626dca23839edb0a7f67"
+    },
+    {
+      "content": "Where",
+      "position": [
+        562.0,
+        52.0
+      ],
+      "guid": "077ee19b4c8420a0a87b5b0a70516608"
+    },
+    {
+      "content": "Map",
+      "position": [
+        1072.0,
+        52.0
+      ],
+      "guid": "0b866f2893008fafeeb11b90b4ecd4f9"
+    },
+    {
+      "content": "JSONpath",
+      "position": [
+        1417.0,
+        52.0
+      ],
+      "guid": "3adbcfdb2c739f6b962161ef51712301"
+    },
+    {
+      "content": "Loop & Delay",
+      "position": [
+        2107.0,
+        547.0
+      ],
+      "guid": "772b88c60bb0732b0865eeee470e98f4"
+    },
+    {
+      "content": "Time Formats",
+      "position": [
+        1923.0,
+        48.0
+      ],
+      "guid": "46114f93c8ced4e0ca099bc636e46f61"
+    },
+    {
+      "content": "Implode on Branches/GUID",
+      "position": [
+        697.0,
+        1372.0
+      ],
+      "guid": "687b66c5c09ea58040f30b04f57ce26e"
+    },
+    {
+      "content": "Explode / Implode",
+      "position": [
+        202.0,
+        1372.0
+      ],
+      "guid": "4d54dc71c5ee592b721054b34524be9f"
+    },
+    {
+      "content": "LOOP through object",
+      "position": [
+        1477.0,
+        1357.0
+      ],
+      "guid": "eba7313d0a05c3cd980f36baef153575"
+    },
+    {
+      "content": "General loop 10x",
+      "position": [
+        217.0,
+        547.0
+      ],
+      "guid": "b48ef2d0e8b610f192fa83247380a039"
+    }
+  ],
+  "links": [
+    {
+      "source": 0,
+      "receiver": 1
+    },
+    {
+      "source": 1,
+      "receiver": 2
+    },
+    {
+      "source": 3,
+      "receiver": 5
+    },
+    {
+      "source": 3,
+      "receiver": 4
+    },
+    {
+      "source": 4,
+      "receiver": 6
+    },
+    {
+      "source": 6,
+      "receiver": 4
+    },
+    {
+      "source": 6,
+      "receiver": 5
+    },
+    {
+      "source": 7,
+      "receiver": 8
+    },
+    {
+      "source": 8,
+      "receiver": 9
+    },
+    {
+      "source": 9,
+      "receiver": 10
+    },
+    {
+      "source": 13,
+      "receiver": 15
+    },
+    {
+      "source": 13,
+      "receiver": 14
+    },
+    {
+      "source": 16,
+      "receiver": 18
+    },
+    {
+      "source": 17,
+      "receiver": 11
+    },
+    {
+      "source": 17,
+      "receiver": 12
+    },
+    {
+      "source": 19,
+      "receiver": 27
+    },
+    {
+      "source": 20,
+      "receiver": 21
+    },
+    {
+      "source": 21,
+      "receiver": 19
+    },
+    {
+      "source": 22,
+      "receiver": 23
+    },
+    {
+      "source": 23,
+      "receiver": 26
+    },
+    {
+      "source": 24,
+      "receiver": 19
+    },
+    {
+      "source": 25,
+      "receiver": 24
+    },
+    {
+      "source": 27,
+      "receiver": 22
+    },
+    {
+      "source": 27,
+      "receiver": 20
+    },
+    {
+      "source": 30,
+      "receiver": 33
+    },
+    {
+      "source": 30,
+      "receiver": 32
+    },
+    {
+      "source": 30,
+      "receiver": 31
+    },
+    {
+      "source": 31,
+      "receiver": 35
+    },
+    {
+      "source": 32,
+      "receiver": 36
+    },
+    {
+      "source": 33,
+      "receiver": 37
+    },
+    {
+      "source": 35,
+      "receiver": 34
+    },
+    {
+      "source": 36,
+      "receiver": 34
+    },
+    {
+      "source": 37,
+      "receiver": 34
+    },
+    {
+      "source": 38,
+      "receiver": 39
+    },
+    {
+      "source": 39,
+      "receiver": 40
+    },
+    {
+      "source": 40,
+      "receiver": 41
+    },
+    {
+      "source": 42,
+      "receiver": 38
+    },
+    {
+      "source": 43,
+      "receiver": 44
+    },
+    {
+      "source": 44,
+      "receiver": 45
+    },
+    {
+      "source": 46,
+      "receiver": 50
+    },
+    {
+      "source": 46,
+      "receiver": 49
+    },
+    {
+      "source": 47,
+      "receiver": 46
+    },
+    {
+      "source": 48,
+      "receiver": 46
+    },
+    {
+      "source": 49,
+      "receiver": 48
+    },
+    {
+      "source": 51,
+      "receiver": 53
+    },
+    {
+      "source": 51,
+      "receiver": 55
+    },
+    {
+      "source": 52,
+      "receiver": 51
+    },
+    {
+      "source": 53,
+      "receiver": 54
+    },
+    {
+      "source": 54,
+      "receiver": 51
+    },
+    {
+      "source": 54,
+      "receiver": 56
+    },
+    {
+      "source": 55,
+      "receiver": 57
+    }
+  ],
+  "diagram_layout": "{\"7dad8372878655c47a5c3b3ded791ab8\":[210,150],\"6f16371bca15a818a1390c47047f2a18\":[210,255],\"c10b14c9f1c0ff5850110f4b1576c784\":[210,360],\"9101004c1fdcc490b7c6dc068d2c2660\":[750,645],\"bd55692475898616187443baed65528a\":[825,750],\"fec6d3cc5d1753451ea6302700199c6d\":[750,975],\"c59e4586464e4578600e9e0b7805d89a\":[825,855],\"4bc196329358df831596d0461f6d78d4\":[1650,645],\"60f16d94954d10c0785d000e7dfbb730\":[1650,735],\"537e827cb746d3c525ae84f9cd58b966\":[1650,840],\"00406665eb73871704e77d4f3e8b565e\":[1650,930],\"04639c32580c64df0fd028bdba50a377\":[555,255],\"ca10581a48f1dd253ce465363b3f819f\":[765,255],\"04b9de656ad45e0e7b9c906165865dbd\":[1410,120],\"29e66000bff23b268f24da3818acd27b\":[1410,225],\"578ad38843ed095415d06794904cee88\":[1650,225],\"59b631a338b6de8fe678fbfe27dc9cb6\":[1065,120],\"4ad9a19c92fb24cdd57370b216cb5a1b\":[555,135],\"a45dc3384395873e41f3443d0d52a4c5\":[1065,225],\"b1499f5f4ed9b2912878eec54893358a\":[2100,825],\"dcb6f215ce2c581a7bc0378fd9f26abc\":[2100,1005],\"03681c33236135c091527c022c846f28\":[2100,1125],\"99eabd1376ed9a2ba44cd1ba09aa6c64\":[2325,1005],\"f2eebc771090097e0e4b57a9a522b239\":[2325,1125],\"667d57ef902db0d06995a7d28c8f5783\":[2100,735],\"8ed0831065c0637af916ddf0312dcb0f\":[2100,645],\"972f792c1e70b7f4ef39b27463237ac9\":[2325,1215],\"850bc67b9c3f81592ffdf4932515d6e6\":[2100,900],\"e937defb42ce79180bf0f5e188f79cd0\":[1920,120],\"036c648e4e3aa24bc98c81537c122e52\":[1920,210],\"c0c159ee5783b27ef1d01273c928330b\":[900,1500],\"59e8a956584105e87e21ddd82a01c0a0\":[690,1620],\"11f9ca736cbbb2510e6f6d5f296b5c28\":[930,1620],\"80cec7ab30c3edb8fdc209365d1f21e3\":[1155,1620],\"dfd1af9be0e2c7a74d96609bce86be33\":[915,1845],\"ec48fc4d3b2ea42b4bf9b481ccf4d8a1\":[690,1710],\"fd141bf8e0e04e7c6c899dcbf61b6a15\":[930,1710],\"2ddbc166bf98df68215eb076432ce95a\":[1155,1710],\"84891797205fe196b56325502f2d86a0\":[210,1575],\"cb86e59bc8f22a119ac0956f55bfb8eb\":[210,1665],\"22df0dcb9f58e95582bc1908f38e384f\":[210,1755],\"bb25c162a0467c84ad34cf9b09cbf8c4\":[210,1845],\"347ae6958d03448efbfa42792e0da066\":[210,1485],\"ffc7fbc4e0aac563c4fa083f2cba66a1\":[1470,1455],\"75082a0e617259b0b115c93c7056ded6\":[1470,1560],\"c29ebeac65b1f1c07439d80978c7b0c0\":[1470,1665],\"1ad2d06417bbff577756d019a0aee110\":[1125,750],\"e7e0b243b45487bb1cd0ce82318d56fe\":[1125,645],\"1badfde68e1b56ed964a2c638349a50b\":[1125,960],\"65d2bc66d5d8a2a98ef2837f77974535\":[1125,855],\"43b6657bbc734cae24b4b0dfb17c3709\":[1335,855],\"2bc570e13fd200a1598b85eb03848127\":[210,735],\"14c022fa2ffbc8886c4841133915bffb\":[210,645],\"a243df91b92de8bab4a6a84c1b92a254\":[210,825],\"9ab7d41e67bf126e12c5708e58c4c4b7\":[210,915],\"5b041c256e693a8c478057abe5441c5a\":[465,825],\"fd587297202ab1a8cf90cfd60105a408\":[210,1020],\"de3215e9087adedec47fd9a5057d1094\":[465,915]}",
+  "send_to_story_enabled": false,
+  "entry_agent_guid": null,
+  "exit_agent_guids": [],
+  "exit_agent_guid": null,
+  "send_to_stories": [],
+  "form": {
+    "name": "Loops & Liquid Form",
+    "description": "",
+    "fields": [],
+    "visibility": "tenant",
+    "agent_guid": null,
+    "success_message": "Thank you for your submission"
+  }
+}

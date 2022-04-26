@@ -1,0 +1,340 @@
+{
+  "schema_version": 4,
+  "name": "StS Analyze Attachments in JoeSandbox",
+  "description": "No description provided",
+  "guid": "a6566f7a288d87a9696d6ba50166e964",
+  "exported_at": "2022-04-26T14:13:47Z",
+  "agents": [
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Retrieve Scan Result",
+      "disabled": false,
+      "guid": "73f07f6a9020be5b354b65a312af3519",
+      "options": {
+        "url": "https://jbxcloud.joesecurity.org/api/v2/submission/info",
+        "method": "post",
+        "payload": {
+          "apikey": "{{.CREDENTIAL.joesandbox_api}}",
+          "submission_id": "{{.upload_file_to_joe_sandbox.body.data.submission_id}}"
+        },
+        "headers": {}
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Results",
+      "disabled": false,
+      "guid": "12b3cfc466bf5dd95e84a68588757052",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "new": "error",
+          "analysis_date": "error",
+          "malicious": "error",
+          "engine": "joe_sandbox",
+          "file_name": "{{.webhook_action.body.file_name}}",
+          "analysis_link": "https://jbxcloud.joesecurity.org/analysis/{{.search_for_hash_in_joe_sandbox.body.data.first.webid }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Upload File to Joe sandbox",
+      "disabled": false,
+      "guid": "3d330bbd34443b310a912a15d108c4d2",
+      "options": {
+        "url": "https://jbxcloud.joesecurity.org/api/v2/submission/new",
+        "content_type": "data",
+        "method": "post",
+        "payload": {
+          "apikey": "{{.CREDENTIAL.joesandbox_api}}",
+          "accept-tac": "1",
+          "file": {
+            "contents": "{{.webhook_action.body.base64_encoded_contents | base64_decode}}",
+            "filename": "{{.webhook_action.file_name}}",
+            "name": "sample"
+          }
+        },
+        "headers": {
+          "user-agent": "Joe Sandbox"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Build Results",
+      "disabled": false,
+      "guid": "4e2d405b6f2424057e47a848b74ce00d",
+      "options": {
+        "mode": "message_only",
+        "payload": {
+          "new": "{% if trigger_if_file_exists.rule_matched %}false{% else %}true{% endif %}",
+          "analysis_date": "{{.retrieve_scan_result.body.data.time}}",
+          "malicious": "{% if trigger_if_complete%}{% if retrieve_scan_result.body.data.most_relevant_analysis.detection == 'malicious' %}true{% else %}false{% endif %}{% elsif trigger_if_file_exists%}{% capture results %}{% for run in retrieve_scan_result.body.data.runs %}{% if run.detection == 'malicious' %}true{% else %}false{% endif %}{% endfor %}{% endcapture %}{% if results contains 'true' %}true{% else %}false{% endif %}{% else %}error{% endif %}",
+          "engine": "joe_sandbox",
+          "file_name": "{{.webhook_action.body.file_name}}",
+          "analysis_link": "https://jbxcloud.joesecurity.org/analysis/{{.search_for_hash_in_joe_sandbox.body.data.first.webid }}"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if New File",
+      "disabled": false,
+      "guid": "13dc79fbd4da3ac5ff525f0ae02bfc2d",
+      "options": {
+        "rules": [
+          {
+            "type": "!regex",
+            "value": ".",
+            "path": "{{.search_for_hash_in_joe_sandbox.body.data.first.webid}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Search for Hash in Joe sandbox",
+      "disabled": false,
+      "guid": "3dcba7eb821aa1ffe842e8830a7bf221",
+      "options": {
+        "url": "https://jbxcloud.joesecurity.org/api/v2/analysis/search",
+        "content_type": "form",
+        "method": "post",
+        "payload": {
+          "apikey": "{{.CREDENTIAL.joesandbox_api}}",
+          "q": "{{.webhook_action.body.hash}}"
+        },
+        "headers": {
+          "user-agent": "Joe Sandbox"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "Retrieve Scan Result",
+      "disabled": false,
+      "guid": "b673a2bdc5ab06ddd63b6d810f62e4aa",
+      "options": {
+        "url": "https://jbxcloud.joesecurity.org/api/v2/analysis/info",
+        "content_type": "form",
+        "method": "post",
+        "payload": {
+          "apikey": "{{.CREDENTIAL.joesandbox_api}}",
+          "webid": "{{.search_for_hash_in_joe_sandbox.body.data[0].webid}}"
+        },
+        "headers": {
+          "user-agent": "Joe Sandbox"
+        },
+        "log_error_on_status": []
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Error",
+      "disabled": false,
+      "guid": "bad31ff45d0570e39a1026172f8f2470",
+      "options": {
+        "rules": [
+          {
+            "type": "!regex",
+            "value": "finished|accepted|running|submitted",
+            "path": "{{.retrieve_scan_result.body.data.status}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::WebhookAgent",
+      "name": "Webhook Action",
+      "disabled": false,
+      "guid": "3963dd062d51604d20f1178c48368ae7",
+      "options": {
+        "secret": "952f833c05a08d2f07470ab6b2e7069d",
+        "verbs": "get,post",
+        "path": "39d83601d786ac8d78d7c9450d6d5011"
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if File Exists",
+      "disabled": false,
+      "guid": "cde8776812e3d7422a227c34c4459eae",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": ".",
+            "path": "{{.search_for_hash_in_joe_sandbox.body.data.first.webid}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if Complete",
+      "disabled": false,
+      "guid": "c5cc697900ec97f5203e7d8d84bf9b0a",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "finished",
+            "path": "{{.retrieve_scan_result.body.data.status}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Delay Event",
+      "disabled": false,
+      "guid": "b55e9286f4464c66377e99787ab3c7ce",
+      "options": {
+        "mode": "delay",
+        "seconds": "60"
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::SendToStoryAgent",
+      "name": "Send to Story Agent",
+      "disabled": false,
+      "guid": "626259a1cd0adcb9f42be7d30ec0c931",
+      "options": {
+        "story": "{{ .STORY.sts_analyze_attachments_in_joesandbox }}",
+        "payload": {
+          "base64_encoded_contents": "",
+          "file_name": "text.docx",
+          "hash": "87EB4941F6F10BCFECC58C7DCF3B254AD19917BECE64DC86317D721AE3C342B6"
+        }
+      },
+      "schedule": null,
+      "keep_events_for": 0
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Trigger if IN Queue",
+      "disabled": false,
+      "guid": "65b66cd8c7367edce636e0675bfee37d",
+      "options": {
+        "rules": [
+          {
+            "type": "regex",
+            "value": "in_queue|in_progress|accepted|running|submitted",
+            "path": "{{.retrieve_scan_result.body.data.status}}"
+          }
+        ]
+      },
+      "keep_events_for": 0
+    }
+  ],
+  "diagram_notes": [],
+  "links": [
+    {
+      "source": 0,
+      "receiver": 7
+    },
+    {
+      "source": 0,
+      "receiver": 10
+    },
+    {
+      "source": 0,
+      "receiver": 13
+    },
+    {
+      "source": 2,
+      "receiver": 0
+    },
+    {
+      "source": 4,
+      "receiver": 2
+    },
+    {
+      "source": 5,
+      "receiver": 4
+    },
+    {
+      "source": 5,
+      "receiver": 9
+    },
+    {
+      "source": 6,
+      "receiver": 3
+    },
+    {
+      "source": 7,
+      "receiver": 1
+    },
+    {
+      "source": 8,
+      "receiver": 5
+    },
+    {
+      "source": 9,
+      "receiver": 6
+    },
+    {
+      "source": 10,
+      "receiver": 3
+    },
+    {
+      "source": 11,
+      "receiver": 0
+    },
+    {
+      "source": 13,
+      "receiver": 11
+    }
+  ],
+  "diagram_layout": "{\"73f07f6a9020be5b354b65a312af3519\":[600,-375],\"12b3cfc466bf5dd95e84a68588757052\":[600,-45],\"3d330bbd34443b310a912a15d108c4d2\":[600,-495],\"4e2d405b6f2424057e47a848b74ce00d\":[240,-45],\"13dc79fbd4da3ac5ff525f0ae02bfc2d\":[600,-585],\"3dcba7eb821aa1ffe842e8830a7bf221\":[420,-705],\"b673a2bdc5ab06ddd63b6d810f62e4aa\":[240,-450],\"bad31ff45d0570e39a1026172f8f2470\":[600,-135],\"3963dd062d51604d20f1178c48368ae7\":[420,-825],\"cde8776812e3d7422a227c34c4459eae\":[240,-585],\"c5cc697900ec97f5203e7d8d84bf9b0a\":[360,-300],\"b55e9286f4464c66377e99787ab3c7ce\":[810,-330],\"626259a1cd0adcb9f42be7d30ec0c931\":[180,-825],\"65b66cd8c7367edce636e0675bfee37d\":[810,-420]}",
+  "send_to_story_enabled": true,
+  "entry_agent_guid": "3963dd062d51604d20f1178c48368ae7",
+  "exit_agent_guids": [
+    "12b3cfc466bf5dd95e84a68588757052",
+    "4e2d405b6f2424057e47a848b74ce00d"
+  ],
+  "exit_agent_guid": "12b3cfc466bf5dd95e84a68588757052",
+  "send_to_stories": [],
+  "form": {
+    "name": "Submit File to Joe Sandbox",
+    "description": "",
+    "fields": [
+      {
+        "name": "Choose File",
+        "description": "",
+        "required": true,
+        "type": "FILE_UPLOAD",
+        "multi_select": false,
+        "options": [
+          "Option 1",
+          "Option 2"
+        ],
+        "ranking": 0,
+        "max_characters": null
+      }
+    ],
+    "visibility": "tenant",
+    "agent_guid": null,
+    "success_message": "Thank you for your submission"
+  }
+}
